@@ -1,13 +1,33 @@
 <script setup lang="ts">
-import { onMounted } from 'vue';
+import { computed, onMounted } from 'vue';
 import { storeToRefs } from 'pinia';
 import { PhFloppyDisk, PhFolderOpen, PhTestTube } from '@phosphor-icons/vue';
 
 import { useSettingsStore } from '@/stores/settingsStore';
+import type { PlayerMode } from '@/types/settings';
 
 const settingsStore = useSettingsStore();
 const { settings, loading, saving, testing, testResult, savedMessage, error } =
   storeToRefs(settingsStore);
+
+const playerModes: Array<{
+  value: PlayerMode;
+  label: string;
+  detail: string;
+}> = [
+  { value: 'system', label: 'System mpv', detail: 'From PATH' },
+  { value: 'custom', label: 'Custom mpv', detail: 'Selected executable' },
+  { value: 'vlc', label: 'VLC', detail: 'External player' },
+  {
+    value: 'windows-media-player',
+    label: 'Windows Media Player',
+    detail: 'Windows app',
+  },
+];
+
+const isMpvMode = computed(() =>
+  settings.value.playerMode === 'system' || settings.value.playerMode === 'custom',
+);
 
 onMounted(() => {
   void settingsStore.loadSettings();
@@ -38,30 +58,23 @@ onMounted(() => {
 
     <form class="settings-form" @submit.prevent="settingsStore.saveSettings()">
       <section class="form-section">
-        <h2>mpv Player</h2>
+        <h2>Player</h2>
 
         <fieldset class="radio-field">
           <legend>Player mode</legend>
 
           <div class="player-mode-options">
-            <label class="player-mode-option">
-              <input v-model="settings.playerMode" type="radio" value="system" />
+            <label
+              v-for="mode in playerModes"
+              :key="mode.value"
+              class="player-mode-option"
+            >
+              <input v-model="settings.playerMode" type="radio" :value="mode.value" />
               <span class="player-mode-card">
                 <span class="radio-mark" aria-hidden="true"></span>
                 <span>
-                  <strong>System mpv</strong>
-                  <small>From PATH</small>
-                </span>
-              </span>
-            </label>
-
-            <label class="player-mode-option">
-              <input v-model="settings.playerMode" type="radio" value="custom" />
-              <span class="player-mode-card">
-                <span class="radio-mark" aria-hidden="true"></span>
-                <span>
-                  <strong>Custom path</strong>
-                  <small>Selected executable</small>
+                  <strong>{{ mode.label }}</strong>
+                  <small>{{ mode.detail }}</small>
                 </span>
               </span>
             </label>
@@ -75,12 +88,13 @@ onMounted(() => {
               v-model="settings.customMpvPath"
               type="text"
               placeholder="C:\Program Files\mpv\mpv.exe"
-              :disabled="settings.playerMode === 'system'"
+              :disabled="settings.playerMode !== 'custom'"
             />
             <button
               class="icon-button"
               type="button"
               title="Browse mpv path"
+              :disabled="settings.playerMode !== 'custom'"
               @click="settingsStore.browseMpvPath()"
             >
               <PhFolderOpen :size="17" weight="light" aria-hidden="true" />
@@ -91,7 +105,7 @@ onMounted(() => {
         <button
           class="button secondary"
           type="button"
-          :disabled="testing"
+          :disabled="testing || !isMpvMode"
           @click="settingsStore.testMpv()"
         >
           <PhTestTube :size="17" weight="light" aria-hidden="true" />

@@ -1,4 +1,7 @@
+import type { PlayerMode } from './settings';
+
 export interface PlayOptions {
+  playerMode: PlayerMode;
   startPosition?: number;
   mpvPath?: string | null;
 }
@@ -6,13 +9,16 @@ export interface PlayOptions {
 export interface PlayVideoRequest {
   videoId: number;
   filePath: string;
+  playerMode: PlayerMode;
   startPosition?: number;
   mpvPath?: string | null;
 }
 
 export interface PlayVideoResponse {
-  sessionId: string;
-  ipcPath: string;
+  sessionId: string | null;
+  ipcPath: string | null;
+  trackingSupported: boolean;
+  playerLabel: string;
 }
 
 export interface PlaybackState {

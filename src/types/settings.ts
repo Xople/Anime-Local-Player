@@ -1,4 +1,4 @@
-export type PlayerMode = 'system' | 'custom';
+export type PlayerMode = 'system' | 'custom' | 'vlc' | 'windows-media-player';
 
 export interface AppSettings {
   playerMode: PlayerMode;

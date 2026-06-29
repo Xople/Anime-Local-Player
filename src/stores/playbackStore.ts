@@ -39,13 +39,19 @@ export const usePlaybackStore = defineStore('playback', {
 
       try {
         const response = await playVideo(video, {
+          playerMode: settings.playerMode,
           startPosition: shouldResume ? video.lastPosition : 0,
           mpvPath,
         });
 
-        this.activeSessionId = response.sessionId;
-        this.currentVideoId = video.id;
-        this.startPolling(video.id, settings.progressSaveIntervalSeconds);
+        if (response.trackingSupported && response.sessionId) {
+          this.activeSessionId = response.sessionId;
+          this.currentVideoId = video.id;
+          this.startPolling(video.id, settings.progressSaveIntervalSeconds);
+        } else {
+          this.activeSessionId = null;
+          this.currentVideoId = null;
+        }
       } catch (error) {
         this.error = getErrorMessage(error, 'Unable to start playback.');
         throw error;

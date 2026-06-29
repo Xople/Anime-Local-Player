@@ -11,6 +11,7 @@ export async function playVideo(
     request: {
       videoId: video.id,
       filePath: video.filePath,
+      playerMode: options.playerMode,
       startPosition: options.startPosition ?? 0,
       mpvPath: options.mpvPath ?? null,
     },

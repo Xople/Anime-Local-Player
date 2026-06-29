@@ -3,7 +3,6 @@ import type { Component } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useRoute } from 'vue-router';
 import {
-  PhFilmSlate,
   PhFolder,
   PhGearSix,
   PhListBullets,
@@ -12,6 +11,7 @@ import {
   PhSun,
 } from '@phosphor-icons/vue';
 
+import appIconUrl from '@/assets/app-icon.png';
 import { useThemeStore } from '@/stores/themeStore';
 
 interface NavItem {
@@ -56,7 +56,7 @@ function isActive(path: string): boolean {
   <header class="app-top-nav" aria-label="Primary navigation">
     <RouterLink class="top-brand" to="/library" aria-label="Local Watch Library">
       <span class="brand-mark">
-        <PhFilmSlate :size="22" weight="light" aria-hidden="true" />
+        <img :src="appIconUrl" alt="" aria-hidden="true" />
       </span>
       <span>
         <strong>Local Watch</strong>

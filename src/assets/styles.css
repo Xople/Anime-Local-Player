@@ -27,9 +27,9 @@
   --ink-hover: #e7dac1;
   --ink-contrast: #080808;
   --sidebar-surface: rgb(10 10 10 / 76%);
-  --brand: #e50914;
-  --brand-hover: #ff1f2d;
-  --brand-soft: rgb(229 9 20 / 18%);
+  --brand: #ef2d48;
+  --brand-hover: #ff4964;
+  --brand-soft: rgb(239 45 72 / 18%);
   --hairline: rgb(255 255 255 / 12%);
   --lifted: rgb(255 255 255 / 7%);
   --glass: rgb(10 10 10 / 58%);
@@ -41,8 +41,8 @@
   --green-text: #9be7b4;
   --yellow-soft: rgb(255 194 87 / 16%);
   --yellow-text: #ffd28a;
-  --red-soft: rgb(229 9 20 / 18%);
-  --red-text: #ff9aa1;
+  --red-soft: rgb(239 45 72 / 18%);
+  --red-text: #ffb0bc;
   --ui:
     "Iceland", "Geist Sans", "Plus Jakarta Sans", "Satoshi", system-ui,
     sans-serif;
@@ -61,13 +61,13 @@
   --panel-shadow: rgb(0 0 0 / 14%);
   --panel-shadow-strong: rgb(0 0 0 / 24%);
   --floating-shadow: rgb(0 0 0 / 32%);
-  --brand-shadow: rgb(229 9 20 / 28%);
-  --hero-accent: rgb(229 9 20 / 34%);
+  --brand-shadow: rgb(239 45 72 / 28%);
+  --hero-accent: rgb(239 45 72 / 34%);
   --hero-secondary: rgb(255 198 91 / 18%);
-  --thumb-accent: rgb(229 9 20 / 40%);
+  --thumb-accent: rgb(239 45 72 / 40%);
   --thumb-label: rgb(255 255 255 / 56%);
   --thumb-shadow: rgb(0 0 0 / 28%);
-  --ambient-a: rgb(229 9 20 / 30%);
+  --ambient-a: rgb(239 45 72 / 30%);
   --ambient-b: rgb(255 198 91 / 14%);
   --ambient-c: rgb(90 120 255 / 12%);
   --noise-opacity: 0.035;
@@ -96,9 +96,9 @@
   --ink-hover: #111a28;
   --ink-contrast: #f7f9fc;
   --sidebar-surface: rgb(246 248 251 / 88%);
-  --brand: #d50918;
-  --brand-hover: #a90612;
-  --brand-soft: rgb(213 9 24 / 14%);
+  --brand: #ef2d48;
+  --brand-hover: #c91e38;
+  --brand-soft: rgb(239 45 72 / 14%);
   --hairline: rgb(12 19 29 / 16%);
   --lifted: rgb(12 19 29 / 8%);
   --glass: rgb(245 248 252 / 84%);
@@ -110,8 +110,8 @@
   --green-text: #245f3e;
   --yellow-soft: rgb(152 91 13 / 15%);
   --yellow-text: #72480d;
-  --red-soft: rgb(213 9 24 / 14%);
-  --red-text: #8f0612;
+  --red-soft: rgb(239 45 72 / 14%);
+  --red-text: #96182a;
   --quiet-shadow: 0 28px 78px rgb(21 31 45 / 18%);
   --sheen: rgb(255 255 255 / 32%);
   --sheen-strong: rgb(255 255 255 / 46%);
@@ -121,13 +121,13 @@
   --panel-shadow: rgb(21 31 45 / 10%);
   --panel-shadow-strong: rgb(21 31 45 / 16%);
   --floating-shadow: rgb(21 31 45 / 20%);
-  --brand-shadow: rgb(213 9 24 / 16%);
-  --hero-accent: rgb(213 9 24 / 18%);
+  --brand-shadow: rgb(239 45 72 / 16%);
+  --hero-accent: rgb(239 45 72 / 18%);
   --hero-secondary: rgb(15 28 44 / 18%);
-  --thumb-accent: rgb(213 9 24 / 36%);
+  --thumb-accent: rgb(239 45 72 / 36%);
   --thumb-label: rgb(255 255 255 / 62%);
   --thumb-shadow: rgb(41 52 67 / 16%);
-  --ambient-a: rgb(213 9 24 / 11%);
+  --ambient-a: rgb(239 45 72 / 11%);
   --ambient-b: rgb(15 28 44 / 16%);
   --ambient-c: rgb(255 255 255 / 48%);
   --noise-opacity: 0.03;
@@ -288,15 +288,20 @@ a {
   width: 42px;
   height: 42px;
   place-items: center;
-  color: #ffffff;
-  background:
-    radial-gradient(circle at 35% 15%, var(--sheen-bright), transparent 38%),
-    var(--brand);
+  overflow: hidden;
+  background: var(--brand);
   border: 0;
   border-radius: var(--radius-s);
   box-shadow:
     inset 0 1px 0 var(--sheen-bright),
     0 14px 34px var(--brand-shadow);
+}
+
+.brand-mark img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .theme-toggle {
@@ -1120,7 +1125,7 @@ a {
 
 .player-mode-options {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 8px;
 }
 
@@ -1144,8 +1149,8 @@ a {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 10px;
-  align-items: center;
-  min-height: 58px;
+  align-items: start;
+  min-height: 66px;
   padding: 10px 12px;
   color: var(--muted-strong);
   background:
@@ -1166,12 +1171,12 @@ a {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .player-mode-card strong {
   color: inherit;
   font-size: 0.9rem;
+  line-height: 1.15;
 }
 
 .player-mode-card small {
@@ -1179,6 +1184,7 @@ a {
   font-family: var(--mono);
   font-size: 0.7rem;
   font-weight: 700;
+  line-height: 1.2;
   text-transform: uppercase;
 }
 

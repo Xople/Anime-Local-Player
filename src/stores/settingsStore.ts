@@ -9,6 +9,8 @@ import {
 import { getErrorMessage } from '@/services/errors';
 import { DEFAULT_SETTINGS, type AppSettings, type PlayerMode } from '@/types/settings';
 
+const MPV_PLAYER_MODES: PlayerMode[] = ['system', 'custom'];
+
 interface SettingsState {
   settings: AppSettings;
   loading: boolean;
@@ -92,6 +94,11 @@ export const useSettingsStore = defineStore('settings', {
       }
     },
     async testMpv() {
+      if (!MPV_PLAYER_MODES.includes(this.settings.playerMode)) {
+        this.testResult = 'mpv test is only available for mpv player modes.';
+        return;
+      }
+
       this.testing = true;
       this.error = null;
       this.testResult = null;

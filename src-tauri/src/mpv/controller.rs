@@ -18,6 +18,40 @@ struct PlaybackSession {
     ipc_path: String,
 }
 
+#[derive(Debug, Clone, Copy)]
+enum PlayerMode {
+    MpvSystem,
+    MpvCustom,
+    Vlc,
+    WindowsMediaPlayer,
+}
+
+impl PlayerMode {
+    fn from_request(value: Option<&str>) -> Result<Self, String> {
+        match value.unwrap_or("system") {
+            "system" => Ok(Self::MpvSystem),
+            "custom" => Ok(Self::MpvCustom),
+            "vlc" => Ok(Self::Vlc),
+            "windows-media-player" => Ok(Self::WindowsMediaPlayer),
+            _ => {
+                Err("Player mode harus system, custom, vlc, atau windows-media-player.".to_string())
+            }
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::MpvSystem | Self::MpvCustom => "mpv",
+            Self::Vlc => "VLC",
+            Self::WindowsMediaPlayer => "Windows Media Player",
+        }
+    }
+
+    fn supports_tracking(self) -> bool {
+        matches!(self, Self::MpvSystem | Self::MpvCustom)
+    }
+}
+
 pub fn test_mpv_binary(mpv_path: Option<String>) -> Result<String, String> {
     let binary = resolve_mpv_binary(mpv_path.as_deref())?;
     let output = Command::new(&binary)
@@ -54,7 +88,16 @@ impl PlaybackSessions {
             );
         }
 
-        let binary = resolve_mpv_binary(request.mpv_path.as_deref())?;
+        let player_mode = PlayerMode::from_request(request.player_mode.as_deref())?;
+
+        if !player_mode.supports_tracking() {
+            return play_external_video(&request, player_mode);
+        }
+
+        let binary = match player_mode {
+            PlayerMode::MpvCustom => resolve_mpv_binary(request.mpv_path.as_deref())?,
+            _ => resolve_mpv_binary(None)?,
+        };
         let session_id = ipc::generate_session_id(request.video_id);
         let ipc_path = ipc::ipc_path(&session_id);
 
@@ -104,8 +147,10 @@ impl PlaybackSessions {
             );
 
         Ok(PlayVideoResponse {
-            session_id,
-            ipc_path,
+            session_id: Some(session_id),
+            ipc_path: Some(ipc_path),
+            tracking_supported: true,
+            player_label: player_mode.label().to_string(),
         })
     }
 
@@ -198,6 +243,121 @@ pub(crate) fn resolve_mpv_binary(mpv_path: Option<&str>) -> Result<String, Strin
     }
 
     Ok(candidate.to_string())
+}
+
+fn play_external_video(
+    request: &PlayVideoRequest,
+    player_mode: PlayerMode,
+) -> Result<PlayVideoResponse, String> {
+    let binary = match player_mode {
+        PlayerMode::Vlc => resolve_vlc_binary(),
+        PlayerMode::WindowsMediaPlayer => resolve_windows_media_player_binary(),
+        _ => unreachable!("mpv playback is handled by PlaybackSessions"),
+    }?;
+
+    let mut command = Command::new(&binary);
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+
+    match player_mode {
+        PlayerMode::Vlc => {
+            if request.start_position.unwrap_or_default() > 0.0 {
+                command.arg(format!(
+                    "--start-time={:.3}",
+                    request.start_position.unwrap_or_default()
+                ));
+            }
+            command.arg(&request.file_path);
+        }
+        PlayerMode::WindowsMediaPlayer => {
+            command.arg("/play").arg(&request.file_path);
+        }
+        _ => unreachable!("mpv playback is handled by PlaybackSessions"),
+    }
+
+    let mut child = command.spawn().map_err(|error| {
+        format!(
+            "{} tidak ditemukan atau tidak bisa dijalankan ({binary}). Detail: {error}",
+            player_mode.label()
+        )
+    })?;
+
+    thread::sleep(Duration::from_millis(250));
+    if let Some(status) = child.try_wait().map_err(|error| {
+        format!(
+            "Unable to check {} process status: {error}",
+            player_mode.label()
+        )
+    })? {
+        if !status.success() {
+            return Err(format!(
+                "{} berhasil dipanggil tapi langsung tertutup dengan status {status}. Cek apakah file video masih valid dan player terinstall.",
+                player_mode.label()
+            ));
+        }
+    } else {
+        thread::spawn(move || {
+            let _ = child.wait();
+        });
+    }
+
+    Ok(PlayVideoResponse {
+        session_id: None,
+        ipc_path: None,
+        tracking_supported: false,
+        player_label: player_mode.label().to_string(),
+    })
+}
+
+fn resolve_vlc_binary() -> Result<String, String> {
+    for &candidate in default_vlc_candidates() {
+        if Path::new(candidate).is_file() {
+            return Ok(candidate.to_string());
+        }
+    }
+
+    Ok("vlc".to_string())
+}
+
+fn resolve_windows_media_player_binary() -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        for candidate in [
+            r"C:\Program Files\Windows Media Player\wmplayer.exe",
+            r"C:\Program Files (x86)\Windows Media Player\wmplayer.exe",
+        ] {
+            if Path::new(candidate).is_file() {
+                return Ok(candidate.to_string());
+            }
+        }
+
+        Ok("wmplayer.exe".to_string())
+    }
+
+    #[cfg(not(windows))]
+    {
+        Err("Windows Media Player hanya tersedia di Windows.".to_string())
+    }
+}
+
+#[cfg(windows)]
+fn default_vlc_candidates() -> &'static [&'static str] {
+    &[
+        r"C:\Program Files\VideoLAN\VLC\vlc.exe",
+        r"C:\Program Files (x86)\VideoLAN\VLC\vlc.exe",
+    ]
+}
+
+#[cfg(target_os = "macos")]
+fn default_vlc_candidates() -> &'static [&'static str] {
+    &["/Applications/VLC.app/Contents/MacOS/VLC"]
+}
+
+#[cfg(all(not(windows), not(target_os = "macos")))]
+fn default_vlc_candidates() -> &'static [&'static str] {
+    &["/usr/bin/vlc", "/usr/local/bin/vlc"]
 }
 
 #[cfg(windows)]

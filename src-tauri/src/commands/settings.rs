@@ -36,8 +36,10 @@ pub fn get_settings(app: AppHandle) -> Result<AppSettings, String> {
 
 #[tauri::command]
 pub fn update_settings(app: AppHandle, settings: AppSettings) -> Result<(), String> {
-    if settings.player_mode != "system" && settings.player_mode != "custom" {
-        return Err("Player mode must be either system or custom.".to_string());
+    if !is_valid_player_mode(&settings.player_mode) {
+        return Err(
+            "Player mode must be system, custom, vlc, or windows-media-player.".to_string(),
+        );
     }
 
     if !(1.0..=100.0).contains(&settings.finish_threshold_percent) {
@@ -99,9 +101,14 @@ pub fn test_mpv(mpv_path: Option<String>) -> Result<String, String> {
 
 pub(crate) fn load_app_settings(connection: &Connection) -> Result<AppSettings, String> {
     let defaults = AppSettings::default();
+    let player_mode = load_setting(connection, "player_mode", &defaults.player_mode)?;
 
     Ok(AppSettings {
-        player_mode: load_setting(connection, "player_mode", &defaults.player_mode)?,
+        player_mode: if is_valid_player_mode(&player_mode) {
+            player_mode
+        } else {
+            defaults.player_mode
+        },
         custom_mpv_path: load_setting(connection, "custom_mpv_path", &defaults.custom_mpv_path)?,
         auto_resume: parse_bool_setting(
             &load_setting(connection, "auto_resume", "true")?,
@@ -148,6 +155,10 @@ fn save_setting(connection: &Connection, key: &str, value: &str) -> Result<(), S
         )
         .map(|_| ())
         .map_err(|error| format!("Unable to save setting {key}: {error}"))
+}
+
+fn is_valid_player_mode(value: &str) -> bool {
+    matches!(value, "system" | "custom" | "vlc" | "windows-media-player")
 }
 
 fn parse_bool_setting(value: &str, fallback: bool) -> bool {

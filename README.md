@@ -2,7 +2,7 @@
 
 Local-first desktop watch library for anime and film files stored on your
 computer. The app uses Tauri v2, Vue 3, TypeScript, Pinia, SQLite, Rust
-commands, and external `mpv` playback.
+commands, and external player playback.
 
 It does not download, stream, scrape metadata, or modify the original video
 files.
@@ -14,8 +14,10 @@ files.
   `.wmv` files.
 - Store folders, videos, settings, and watch progress in local SQLite app data.
 - Search and filter videos by New, Watching, Finished, and Missing status.
-- Launch videos with system `mpv` or a custom `mpv` executable path.
-- Resume playback with `--start=<seconds>` when auto-resume is enabled.
+- Launch videos with system `mpv`, a custom `mpv` executable path, VLC, or
+  Windows Media Player.
+- Resume playback with `--start=<seconds>` for mpv or `--start-time=<seconds>`
+  for VLC when auto-resume is enabled.
 - Poll mpv IPC for `time-pos`, `duration`, and pause state.
 - Save progress and auto-mark Finished based on the configured threshold.
 - Show unfinished videos on Continue Watching.
@@ -24,7 +26,8 @@ files.
 
 - Node.js and npm
 - Rust toolchain with Cargo
-- `mpv` installed and available from `PATH`, or configured in Settings
+- `mpv`, VLC, or Windows Media Player installed, depending on the selected
+  player mode
 - Windows: Visual Studio Build Tools with MSVC and Windows SDK
 - Linux: system dependencies required by Tauri v2
 
@@ -55,10 +58,13 @@ cd src-tauri
 cargo check
 ```
 
-## mpv Setup
+## Player Setup
 
 By default the app runs `mpv` from `PATH`. If that fails, open Settings, switch
 to custom mode, choose the `mpv` executable, and use Test mpv.
+
+VLC is detected from the usual Windows install locations first, then falls back
+to `vlc` from `PATH`. Windows Media Player uses `wmplayer.exe`.
 
 Windows example:
 
@@ -74,7 +80,9 @@ Linux example:
 
 ## Known Limitations
 
-- Playback opens in a separate mpv window.
+- Playback opens in a separate external player window.
 - No thumbnails or online metadata.
 - No advanced anime filename parser yet.
 - Progress tracking depends on mpv IPC being available after playback starts.
+  VLC and Windows Media Player launch videos, but they do not currently report
+  live progress back to the app.

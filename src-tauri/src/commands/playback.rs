@@ -10,6 +10,7 @@ use crate::mpv::controller::PlaybackSessions;
 pub struct PlayVideoRequest {
     pub video_id: i64,
     pub file_path: String,
+    pub player_mode: Option<String>,
     pub start_position: Option<f64>,
     pub mpv_path: Option<String>,
 }
@@ -17,8 +18,10 @@ pub struct PlayVideoRequest {
 #[derive(Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayVideoResponse {
-    pub session_id: String,
-    pub ipc_path: String,
+    pub session_id: Option<String>,
+    pub ipc_path: Option<String>,
+    pub tracking_supported: bool,
+    pub player_label: String,
 }
 
 #[derive(Debug, serde::Serialize)]
