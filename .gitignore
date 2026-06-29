@@ -1,0 +1,13 @@
+implementation_plan.md
+brief.md
+node_modules/
+dist/
+dist-ssr/
+.agents/
+skills-lock.json
+*.local
+.env
+.env.*
+
+src-tauri/target/
+src-tauri/gen/

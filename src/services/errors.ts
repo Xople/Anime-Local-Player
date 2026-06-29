@@ -1,0 +1,19 @@
+export function getErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof Error && error.message.trim()) {
+    return error.message;
+  }
+
+  if (typeof error === 'string' && error.trim()) {
+    return error;
+  }
+
+  if (error && typeof error === 'object' && 'message' in error) {
+    const message = String(error.message).trim();
+
+    if (message) {
+      return message;
+    }
+  }
+
+  return fallback;
+}
