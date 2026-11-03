@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Local Watch Library",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "identifier": "com.localwatch.library",
   "build": {
     "beforeDevCommand": "npm run dev",

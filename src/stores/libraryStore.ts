@@ -62,6 +62,11 @@ export const useLibraryStore = defineStore('library', {
         return matchesFolder && matchesSearch && matchesStatus;
       });
     },
+    selectedFolderSequence: (state) =>
+      state.videos.filter(
+        (video) =>
+          state.selectedFolderId === null || video.folderId === state.selectedFolderId,
+      ),
     continueWatching: (state) =>
       state.videos
         .filter(

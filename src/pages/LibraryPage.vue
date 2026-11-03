@@ -1,20 +1,15 @@
 <script setup lang="ts">
-import { onMounted } from 'vue';
+import { computed, onMounted } from 'vue';
 import { storeToRefs } from 'pinia';
-import {
-  PhArrowsClockwise,
-  PhFolder,
-  PhFolderPlus,
-  PhMagnifyingGlass,
-  PhPlayCircle,
-  PhVideo,
-} from '@phosphor-icons/vue';
+import { PhArrowsClockwise, PhFolderPlus } from '@phosphor-icons/vue';
 
-import VideoList from '@/components/VideoList.vue';
+import LibraryFilters from '@/components/library/LibraryFilters.vue';
+import LibraryHero from '@/components/library/LibraryHero.vue';
+import VideoList from '@/components/library/VideoList.vue';
 import { useLibraryStore } from '@/stores/libraryStore';
 import { usePlaybackStore } from '@/stores/playbackStore';
 import { useSettingsStore } from '@/stores/settingsStore';
-import type { VideoItem, WatchStatus } from '@/types/video';
+import type { VideoItem } from '@/types/video';
 
 const libraryStore = useLibraryStore();
 const playbackStore = usePlaybackStore();
@@ -24,8 +19,6 @@ const {
   videos,
   continueWatching,
   filteredVideos,
-  searchQuery,
-  statusFilter,
   loading,
   error,
   hasFolders,
@@ -33,12 +26,9 @@ const {
 const { settings } = storeToRefs(settingsStore);
 const { error: playbackError } = storeToRefs(playbackStore);
 
-const statusFilters: Array<{ label: string; value: WatchStatus | 'all' }> = [
-  { label: 'All', value: 'all' },
-  { label: 'New', value: 'new' },
-  { label: 'Watching', value: 'watching' },
-  { label: 'Finished', value: 'finished' },
-];
+const featuredVideo = computed<VideoItem | null>(
+  () => continueWatching.value[0] ?? videos.value[0] ?? null,
+);
 
 onMounted(() => {
   void settingsStore.loadSettings();
@@ -47,7 +37,7 @@ onMounted(() => {
 
 async function playVideo(video: VideoItem) {
   try {
-    await playbackStore.startPlayback(video, settings.value);
+    await playbackStore.startPlayback(video, settings.value, videos.value);
   } catch {
     // Playback errors are exposed through playbackError for the page alert.
   }
@@ -56,21 +46,22 @@ async function playVideo(video: VideoItem) {
 
 <template>
   <section class="page-view library-page">
-    <header class="library-hero">
-      <div class="library-copy">
-        <p class="eyebrow">Local files</p>
-        <h1>Watch Library</h1>
-        <p>Local episodes, films, and unfinished sessions.</p>
+    <header class="page-header">
+      <div>
+        <h1>Library</h1>
+        <p class="page-subtitle">
+          {{ videos.length }} titles from {{ folders.length }} local folders
+        </p>
       </div>
 
-      <div class="library-actions">
+      <div class="page-actions">
         <button
           class="button secondary"
           type="button"
           :disabled="loading || !hasFolders"
           @click="libraryStore.rescanAll()"
         >
-          <PhArrowsClockwise :size="18" weight="light" aria-hidden="true" />
+          <PhArrowsClockwise :size="17" weight="light" aria-hidden="true" />
           Rescan
         </button>
         <button
@@ -79,56 +70,32 @@ async function playVideo(video: VideoItem) {
           :disabled="loading"
           @click="libraryStore.importSelectedFolder()"
         >
-          <PhFolderPlus :size="18" weight="light" aria-hidden="true" />
+          <PhFolderPlus :size="17" weight="light" aria-hidden="true" />
           Import Folder
         </button>
       </div>
     </header>
 
-    <div class="library-stats" aria-label="Library summary">
-      <article>
-        <span><PhFolder :size="16" weight="light" aria-hidden="true" /> Folders</span>
-        <strong>{{ folders.length }}</strong>
-      </article>
-      <article>
-        <span><PhVideo :size="16" weight="light" aria-hidden="true" /> Videos</span>
-        <strong>{{ videos.length }}</strong>
-      </article>
-      <article>
-        <span><PhPlayCircle :size="16" weight="light" aria-hidden="true" /> Watching</span>
-        <strong>{{ continueWatching.length }}</strong>
-      </article>
-    </div>
-
     <p v-if="error" class="alert error">{{ error }}</p>
     <p v-if="playbackError" class="alert error">{{ playbackError }}</p>
 
-    <section class="library-browse" aria-label="Library browser">
-      <div class="toolbar">
-        <label class="search-box">
-          <PhMagnifyingGlass :size="17" weight="light" aria-hidden="true" />
-          <input v-model="searchQuery" type="search" placeholder="Search title" />
-        </label>
+    <LibraryHero
+      :video="featuredVideo"
+      :loading="loading"
+      :has-folders="hasFolders"
+      @play="playVideo"
+      @import-folder="libraryStore.importSelectedFolder()"
+    />
 
-        <div class="segmented-control" aria-label="Status filter">
-          <button
-            v-for="filter in statusFilters"
-            :key="filter.value"
-            type="button"
-            :class="{ active: statusFilter === filter.value }"
-            @click="libraryStore.setStatusFilter(filter.value)"
-          >
-            {{ filter.label }}
-          </button>
-        </div>
-      </div>
+    <section class="library-browse" aria-label="Library browser">
+      <LibraryFilters placeholder="Search title" />
 
       <VideoList
         :videos="filteredVideos"
         :loading="loading"
         title="All videos"
-        empty-title="No videos in library"
-        empty-description="Import a local folder first, then scanned episodes will appear as compact rows."
+        empty-title="No videos match this view"
+        empty-description="Clear the search or choose another status to see the rest of your collection."
         @play="playVideo"
         @mark-finished="libraryStore.markVideoFinished($event.id)"
         @reset-progress="libraryStore.resetVideoProgress($event.id)"

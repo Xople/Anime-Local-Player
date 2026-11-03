@@ -23,7 +23,7 @@ impl Default for AppSettings {
             auto_resume: true,
             finish_threshold_percent: 90.0,
             finish_remaining_seconds: 120.0,
-            progress_save_interval_seconds: 5.0,
+            progress_save_interval_seconds: 900.0,
         }
     }
 }
@@ -50,8 +50,8 @@ pub fn update_settings(app: AppHandle, settings: AppSettings) -> Result<(), Stri
         return Err("Finished remaining seconds must be at least 1.".to_string());
     }
 
-    if settings.progress_save_interval_seconds < 1.0 {
-        return Err("Progress save interval must be at least 1 second.".to_string());
+    if settings.progress_save_interval_seconds < 900.0 {
+        return Err("Progress save interval must be at least 900 seconds.".to_string());
     }
 
     let connection = db::connect(&app)?;
@@ -123,9 +123,10 @@ pub(crate) fn load_app_settings(connection: &Connection) -> Result<AppSettings, 
             defaults.finish_remaining_seconds,
         ),
         progress_save_interval_seconds: parse_number_setting(
-            &load_setting(connection, "progress_save_interval_seconds", "5")?,
+            &load_setting(connection, "progress_save_interval_seconds", "900")?,
             defaults.progress_save_interval_seconds,
-        ),
+        )
+        .max(900.0),
     })
 }
 

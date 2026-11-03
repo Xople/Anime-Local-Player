@@ -1,0 +1,183 @@
+@media (max-width: 1100px) {
+  .library-hero {
+    min-height: 420px;
+  }
+
+  .library-hero-content {
+    max-width: 720px;
+  }
+
+  .folders-layout {
+    grid-template-columns: minmax(240px, 280px) minmax(0, 1fr);
+  }
+
+  .settings-row {
+    grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
+    gap: 20px;
+  }
+}
+
+@media (max-width: 860px) {
+  :root {
+    --header-height: 64px;
+    --page-padding: 18px;
+  }
+
+  .top-nav-links {
+    display: none;
+  }
+
+  .top-nav-inner {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .app-bottom-nav {
+    display: grid;
+  }
+
+  .app-main {
+    padding-bottom: calc(var(--mobile-nav-height) + 132px);
+  }
+
+  .page-header {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .page-actions {
+    justify-content: stretch;
+  }
+
+  .page-actions .button {
+    flex: 1;
+  }
+
+  .library-toolbar {
+    grid-template-columns: 1fr;
+  }
+
+  .status-filters {
+    padding-bottom: 4px;
+  }
+
+  .folders-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .empty-guide {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+
+  .folder-browser-panel {
+    position: static;
+    max-height: none;
+  }
+
+  .settings-row {
+    grid-template-columns: 1fr;
+    gap: 14px;
+    padding: 24px 0;
+  }
+
+  .now-playing-bar {
+    right: 10px;
+    bottom: calc(var(--mobile-nav-height) + 10px);
+    left: 10px;
+    grid-template-columns: 112px minmax(0, 1fr);
+    grid-template-areas:
+      "thumb content"
+      "actions actions";
+  }
+
+  .now-playing-thumb {
+    grid-area: thumb;
+    width: 112px;
+  }
+
+  .now-playing-content {
+    grid-area: content;
+  }
+
+  .now-playing-actions {
+    grid-area: actions;
+    justify-content: flex-end;
+  }
+
+  .next-player-overlay {
+    right: 10px;
+    bottom: calc(var(--mobile-nav-height) + 132px);
+    left: 10px;
+    width: auto;
+    grid-template-columns: 112px minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 620px) {
+  .library-hero {
+    min-height: 430px;
+    align-items: end;
+  }
+
+  .library-hero-content {
+    padding: 28px 20px;
+  }
+
+  .library-hero-content h2 {
+    font-size: 30px;
+  }
+
+  .library-hero-actions .button {
+    flex: 1;
+  }
+
+  .video-grid,
+  .loading-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .video-thumb {
+    aspect-ratio: 21 / 9;
+  }
+
+  .player-mode-options {
+    grid-template-columns: 1fr;
+  }
+
+  .inline-field {
+    grid-template-columns: 1fr;
+  }
+
+  .inline-field .icon-button {
+    width: 100%;
+  }
+
+  .settings-actions {
+    flex-direction: column;
+  }
+
+  .settings-actions .button {
+    width: 100%;
+  }
+
+  .next-player-overlay {
+    grid-template-columns: 1fr;
+  }
+
+  .next-player-thumb {
+    aspect-ratio: 21 / 9;
+  }
+
+  .next-player-actions .button {
+    flex: 1;
+  }
+
+  .now-playing-note {
+    display: none;
+  }
+
+  .now-playing-actions {
+    flex-wrap: wrap;
+  }
+}

@@ -11,3 +11,4 @@ skills-lock.json
 
 src-tauri/target/
 src-tauri/gen/
+.taste-skill/

@@ -12,7 +12,10 @@ files.
 - Import a local folder with a native folder picker.
 - Recursively scan `.mp4`, `.mkv`, `.avi`, `.mov`, `.webm`, `.m4v`, `.flv`, and
   `.wmv` files.
-- Store folders, videos, settings, and watch progress in local SQLite app data.
+- Store folders, videos, settings, watch progress, and generated thumbnails in
+  local SQLite app data.
+- Browse titles in a dark, media-first catalog with a featured hero, search,
+  and status filters.
 - Search and filter videos by New, Watching, Finished, and Missing status.
 - Launch videos with system `mpv`, a custom `mpv` executable path, VLC, or
   Windows Media Player.
@@ -21,6 +24,8 @@ files.
 - Poll mpv IPC for `time-pos`, `duration`, and pause state.
 - Save progress and auto-mark Finished based on the configured threshold.
 - Show unfinished videos on Continue Watching.
+- Track the active mpv session with a now-playing bar and stop control.
+- Suggest the next episode in the same folder or library sequence.
 
 ## Requirements
 
@@ -28,6 +33,7 @@ files.
 - Rust toolchain with Cargo
 - `mpv`, VLC, or Windows Media Player installed, depending on the selected
   player mode
+- FFmpeg or mpv for generated video thumbnails
 - Windows: Visual Studio Build Tools with MSVC and Windows SDK
 - Linux: system dependencies required by Tauri v2
 
@@ -81,7 +87,7 @@ Linux example:
 ## Known Limitations
 
 - Playback opens in a separate external player window.
-- No thumbnails or online metadata.
+- No online metadata.
 - No advanced anime filename parser yet.
 - Progress tracking depends on mpv IPC being available after playback starts.
   VLC and Windows Media Player launch videos, but they do not currently report

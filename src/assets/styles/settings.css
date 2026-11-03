@@ -1,0 +1,227 @@
+.settings-page {
+  display: grid;
+  gap: 24px;
+}
+
+.settings-form {
+  display: grid;
+  gap: 0;
+}
+
+.settings-row {
+  display: grid;
+  grid-template-columns: minmax(260px, 420px) minmax(0, 1fr);
+  gap: 32px;
+  padding: 28px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.settings-row:last-child {
+  border-bottom: 0;
+}
+
+.settings-label h2 {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.settings-label p {
+  max-width: 38ch;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.settings-panel {
+  display: grid;
+  gap: 16px;
+  padding: 18px;
+  background: var(--surface);
+  border-radius: var(--radius-panel);
+}
+
+.radio-field {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.radio-field legend,
+.field-label {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.player-mode-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.player-mode-option {
+  min-width: 0;
+}
+
+.player-mode-option input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.player-mode-card {
+  display: grid;
+  min-height: 54px;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  padding: 10px 12px;
+  color: var(--muted);
+  background: var(--surface-raised);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  transition:
+    color var(--motion-fast),
+    background-color var(--motion-fast);
+}
+
+.player-mode-card:hover {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+
+.player-mode-option input:checked + .player-mode-card {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+
+.player-mode-option input:focus-visible + .player-mode-card {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.radio-mark {
+  position: relative;
+  display: block;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--control);
+  border-radius: 50%;
+}
+
+.radio-mark::after {
+  position: absolute;
+  inset: 3px;
+  content: "";
+  background: var(--brand);
+  border-radius: inherit;
+  opacity: 0;
+  transform: scale(0.4);
+  transition:
+    opacity var(--motion-fast),
+    transform var(--motion-fast);
+}
+
+.player-mode-option input:checked + .player-mode-card .radio-mark {
+  border-color: var(--brand);
+}
+
+.player-mode-option input:checked + .player-mode-card .radio-mark::after {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.player-mode-card strong {
+  display: block;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.player-mode-card small {
+  display: block;
+  margin-top: 2px;
+  color: var(--faint);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.field {
+  display: grid;
+  gap: 7px;
+}
+
+.field input,
+.field select {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px;
+  color: var(--text);
+  background: var(--surface-raised);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-control);
+  transition: border-color var(--motion-fast);
+}
+
+.field input:hover:not(:disabled),
+.field select:hover:not(:disabled) {
+  border-color: var(--control);
+}
+
+.field input:focus,
+.field select:focus {
+  border-color: var(--control-hover);
+  outline: none;
+}
+
+.field input::placeholder {
+  color: var(--faint);
+}
+
+.field input:disabled {
+  color: var(--faint);
+}
+
+.field.compact {
+  max-width: 280px;
+}
+
+.inline-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40px;
+  gap: 8px;
+}
+
+.toggle-row {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.toggle-row span {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.toggle-row input {
+  width: 34px;
+  height: 18px;
+  accent-color: var(--brand);
+}
+
+.settings-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

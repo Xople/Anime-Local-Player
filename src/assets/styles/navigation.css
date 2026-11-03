@@ -1,0 +1,141 @@
+.app-top-nav {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: var(--z-header);
+  height: var(--header-height);
+  padding: 0 var(--page-padding);
+  background: var(--ground);
+  border-bottom: 1px solid var(--rule);
+}
+
+.top-nav-inner {
+  display: grid;
+  width: min(100%, var(--page-width));
+  height: 100%;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 24px;
+  margin: 0 auto;
+}
+
+.top-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.brand-mark {
+  display: block;
+  width: 30px;
+  height: 30px;
+  border-radius: 3px;
+  object-fit: contain;
+}
+
+.brand-wordmark {
+  color: var(--brand);
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.055em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.top-nav-links {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.top-nav-link {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  padding: 0 12px;
+  color: var(--muted);
+  border-radius: var(--radius-control);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    color var(--motion-fast),
+    background-color var(--motion-fast);
+}
+
+.top-nav-link:hover {
+  color: var(--text);
+  background: var(--surface-raised);
+}
+
+.top-nav-link.active {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.theme-toggle {
+  display: inline-flex;
+  min-width: 126px;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 12px;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--control);
+  border-radius: var(--radius-control);
+  font-size: 14px;
+  font-weight: 500;
+  transition:
+    color var(--motion-fast),
+    border-color var(--motion-fast),
+    background-color var(--motion-fast);
+}
+
+.theme-toggle:hover {
+  color: var(--text);
+  background: var(--surface-raised);
+  border-color: var(--control-hover);
+}
+
+.app-bottom-nav {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: var(--z-header);
+  display: none;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px;
+  height: var(--mobile-nav-height);
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  background: var(--ground);
+  border-top: 1px solid var(--rule);
+}
+
+.bottom-nav-link {
+  display: grid;
+  min-height: 44px;
+  place-content: center;
+  place-items: center;
+  gap: 3px;
+  color: var(--faint);
+  font-size: 11px;
+  font-weight: 500;
+  transition: color var(--motion-fast);
+}
+
+.bottom-nav-link:hover,
+.bottom-nav-link.active {
+  color: var(--text);
+}
+
+.bottom-nav-link.active {
+  font-weight: 700;
+}

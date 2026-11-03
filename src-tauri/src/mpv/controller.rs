@@ -15,7 +15,10 @@ pub struct PlaybackSessions {
 
 struct PlaybackSession {
     child: Child,
-    ipc_path: String,
+    ipc_path: Option<String>,
+    last_time_pos: Option<f64>,
+    last_duration: Option<f64>,
+    last_paused: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -91,7 +94,7 @@ impl PlaybackSessions {
         let player_mode = PlayerMode::from_request(request.player_mode.as_deref())?;
 
         if !player_mode.supports_tracking() {
-            return play_external_video(&request, player_mode);
+            return self.play_external_video(&request, player_mode);
         }
 
         let binary = match player_mode {
@@ -100,6 +103,8 @@ impl PlaybackSessions {
         };
         let session_id = ipc::generate_session_id(request.video_id);
         let ipc_path = ipc::ipc_path(&session_id);
+
+        self.stop_all_sessions()?;
 
         let mut command = Command::new(&binary);
         command
@@ -142,7 +147,10 @@ impl PlaybackSessions {
                 session_id.clone(),
                 PlaybackSession {
                     child,
-                    ipc_path: ipc_path.clone(),
+                    ipc_path: Some(ipc_path.clone()),
+                    last_time_pos: None,
+                    last_duration: None,
+                    last_paused: None,
                 },
             );
 
@@ -176,23 +184,40 @@ impl PlaybackSessions {
             .map_err(|error| format!("Unable to check mpv process status: {error}"))?
             .is_some()
         {
-            sessions.remove(&session_id);
+            let session = sessions.remove(&session_id).expect("session exists");
             return Ok(PlaybackState {
                 session_id,
-                time_pos: None,
-                duration: None,
-                paused: None,
+                time_pos: session.last_time_pos,
+                duration: session.last_duration,
+                paused: session.last_paused,
                 is_running: false,
             });
         }
 
-        let time_pos = get_f64_property(&session.ipc_path, "time-pos")
-            .ok()
-            .flatten();
-        let duration = get_f64_property(&session.ipc_path, "duration")
-            .ok()
-            .flatten();
-        let paused = get_bool_property(&session.ipc_path, "pause").ok().flatten();
+        let time_pos = session
+            .ipc_path
+            .as_deref()
+            .and_then(|ipc_path| get_f64_property(ipc_path, "time-pos").ok().flatten());
+        let duration = session
+            .ipc_path
+            .as_deref()
+            .and_then(|ipc_path| get_f64_property(ipc_path, "duration").ok().flatten());
+        let paused = session
+            .ipc_path
+            .as_deref()
+            .and_then(|ipc_path| get_bool_property(ipc_path, "pause").ok().flatten());
+
+        if time_pos.is_some() {
+            session.last_time_pos = time_pos;
+        }
+
+        if duration.is_some() {
+            session.last_duration = duration;
+        }
+
+        if paused.is_some() {
+            session.last_paused = paused;
+        }
 
         Ok(PlaybackState {
             session_id,
@@ -213,7 +238,9 @@ impl PlaybackSessions {
             return Ok(());
         };
 
-        let _ = ipc::quit(&session.ipc_path);
+        if let Some(ipc_path) = session.ipc_path.as_deref() {
+            let _ = ipc::quit(ipc_path);
+        }
 
         if session
             .child
@@ -225,6 +252,121 @@ impl PlaybackSessions {
                 .child
                 .kill()
                 .map_err(|error| format!("Unable to terminate mpv process: {error}"))?;
+        }
+
+        Ok(())
+    }
+
+    fn play_external_video(
+        &self,
+        request: &PlayVideoRequest,
+        player_mode: PlayerMode,
+    ) -> Result<PlayVideoResponse, String> {
+        let binary = match player_mode {
+            PlayerMode::Vlc => resolve_vlc_binary(),
+            PlayerMode::WindowsMediaPlayer => resolve_windows_media_player_binary(),
+            _ => unreachable!("mpv playback is handled by PlaybackSessions"),
+        }?;
+
+        let session_id = ipc::generate_session_id(request.video_id);
+
+        self.stop_all_sessions()?;
+
+        let mut command = Command::new(&binary);
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+
+        match player_mode {
+            PlayerMode::Vlc => {
+                if request.start_position.unwrap_or_default() > 0.0 {
+                    command.arg(format!(
+                        "--start-time={:.3}",
+                        request.start_position.unwrap_or_default()
+                    ));
+                }
+                command.arg(&request.file_path);
+            }
+            PlayerMode::WindowsMediaPlayer => {
+                command.arg("/play").arg(&request.file_path);
+            }
+            _ => unreachable!("mpv playback is handled by PlaybackSessions"),
+        }
+
+        let mut child = command.spawn().map_err(|error| {
+            format!(
+                "{} tidak ditemukan atau tidak bisa dijalankan ({binary}). Detail: {error}",
+                player_mode.label()
+            )
+        })?;
+
+        thread::sleep(Duration::from_millis(250));
+        if let Some(status) = child.try_wait().map_err(|error| {
+            format!(
+                "Unable to check {} process status: {error}",
+                player_mode.label()
+            )
+        })? {
+            if !status.success() {
+                return Err(format!(
+                    "{} berhasil dipanggil tapi langsung tertutup dengan status {status}. Cek apakah file video masih valid dan player terinstall.",
+                    player_mode.label()
+                ));
+            }
+
+            return Ok(PlayVideoResponse {
+                session_id: None,
+                ipc_path: None,
+                tracking_supported: false,
+                player_label: player_mode.label().to_string(),
+            });
+        }
+
+        self.sessions
+            .lock()
+            .map_err(|_| "Playback session lock is poisoned.".to_string())?
+            .insert(
+                session_id.clone(),
+                PlaybackSession {
+                    child,
+                    ipc_path: None,
+                    last_time_pos: None,
+                    last_duration: None,
+                    last_paused: None,
+                },
+            );
+
+        Ok(PlayVideoResponse {
+            session_id: Some(session_id),
+            ipc_path: None,
+            tracking_supported: false,
+            player_label: player_mode.label().to_string(),
+        })
+    }
+
+    fn stop_all_sessions(&self) -> Result<(), String> {
+        let mut sessions = self
+            .sessions
+            .lock()
+            .map_err(|_| "Playback session lock is poisoned.".to_string())?;
+
+        for (_, mut session) in sessions.drain() {
+            if let Some(ipc_path) = session.ipc_path.as_deref() {
+                let _ = ipc::quit(ipc_path);
+            }
+
+            if session
+                .child
+                .try_wait()
+                .map_err(|error| format!("Unable to check player process status: {error}"))?
+                .is_none()
+            {
+                session
+                    .child
+                    .kill()
+                    .map_err(|error| format!("Unable to terminate player process: {error}"))?;
+            }
         }
 
         Ok(())
@@ -243,72 +385,6 @@ pub(crate) fn resolve_mpv_binary(mpv_path: Option<&str>) -> Result<String, Strin
     }
 
     Ok(candidate.to_string())
-}
-
-fn play_external_video(
-    request: &PlayVideoRequest,
-    player_mode: PlayerMode,
-) -> Result<PlayVideoResponse, String> {
-    let binary = match player_mode {
-        PlayerMode::Vlc => resolve_vlc_binary(),
-        PlayerMode::WindowsMediaPlayer => resolve_windows_media_player_binary(),
-        _ => unreachable!("mpv playback is handled by PlaybackSessions"),
-    }?;
-
-    let mut command = Command::new(&binary);
-    command
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-
-    match player_mode {
-        PlayerMode::Vlc => {
-            if request.start_position.unwrap_or_default() > 0.0 {
-                command.arg(format!(
-                    "--start-time={:.3}",
-                    request.start_position.unwrap_or_default()
-                ));
-            }
-            command.arg(&request.file_path);
-        }
-        PlayerMode::WindowsMediaPlayer => {
-            command.arg("/play").arg(&request.file_path);
-        }
-        _ => unreachable!("mpv playback is handled by PlaybackSessions"),
-    }
-
-    let mut child = command.spawn().map_err(|error| {
-        format!(
-            "{} tidak ditemukan atau tidak bisa dijalankan ({binary}). Detail: {error}",
-            player_mode.label()
-        )
-    })?;
-
-    thread::sleep(Duration::from_millis(250));
-    if let Some(status) = child.try_wait().map_err(|error| {
-        format!(
-            "Unable to check {} process status: {error}",
-            player_mode.label()
-        )
-    })? {
-        if !status.success() {
-            return Err(format!(
-                "{} berhasil dipanggil tapi langsung tertutup dengan status {status}. Cek apakah file video masih valid dan player terinstall.",
-                player_mode.label()
-            ));
-        }
-    } else {
-        thread::spawn(move || {
-            let _ = child.wait();
-        });
-    }
-
-    Ok(PlayVideoResponse {
-        session_id: None,
-        ipc_path: None,
-        tracking_supported: false,
-        player_label: player_mode.label().to_string(),
-    })
 }
 
 fn resolve_vlc_binary() -> Result<String, String> {

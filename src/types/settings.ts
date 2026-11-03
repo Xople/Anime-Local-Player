@@ -15,5 +15,5 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoResume: true,
   finishThresholdPercent: 90,
   finishRemainingSeconds: 120,
-  progressSaveIntervalSeconds: 5,
+  progressSaveIntervalSeconds: 900,
 };

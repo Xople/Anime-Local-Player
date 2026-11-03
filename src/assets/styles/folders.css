@@ -1,0 +1,132 @@
+.folders-page {
+  display: grid;
+  gap: 24px;
+}
+
+.folders-layout {
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.folder-browser-panel {
+  position: sticky;
+  top: calc(var(--header-height) + 20px);
+  display: grid;
+  max-height: calc(100dvh - var(--header-height) - 40px);
+  gap: 14px;
+  padding: 16px;
+  overflow: auto;
+  background: var(--surface);
+  border-radius: var(--radius-panel);
+}
+
+.folder-panel-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.folder-panel-header h2 {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.folder-panel-header small {
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.folder-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.folder-source-button {
+  display: grid;
+  width: 100%;
+  min-height: 62px;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 10px;
+  color: var(--muted);
+  text-align: left;
+  background: transparent;
+  border-radius: var(--radius-control);
+  transition:
+    color var(--motion-fast),
+    background-color var(--motion-fast);
+}
+
+.folder-source-button:hover {
+  color: var(--text);
+  background: var(--surface-raised);
+}
+
+.folder-source-button.active {
+  color: var(--text);
+  background: var(--surface-raised);
+}
+
+.folder-source-button svg {
+  color: var(--brand);
+}
+
+.folder-source-content {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.folder-source-content strong {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder-source-content span {
+  overflow: hidden;
+  color: var(--faint);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder-source-count {
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.folder-remove-button {
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  color: var(--faint);
+  background: transparent;
+  border-radius: var(--radius-control);
+}
+
+.folder-remove-button:hover {
+  color: var(--danger);
+  background: var(--brand-soft);
+}
+
+.folder-empty-note {
+  padding: 14px 10px;
+  color: var(--faint);
+  font-size: 14px;
+}
+
+.folder-videos-panel {
+  display: grid;
+  min-width: 0;
+  gap: 20px;
+}

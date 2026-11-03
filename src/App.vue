@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import AppTopNav from './components/AppTopNav.vue';
+import AppTopNav from './components/layout/AppTopNav.vue';
+import NextEpisodeOverlay from './components/playback/NextEpisodeOverlay.vue';
+import NowPlayingBar from './components/playback/NowPlayingBar.vue';
 </script>
 
 <template>
@@ -9,5 +11,8 @@ import AppTopNav from './components/AppTopNav.vue';
     <main class="app-main" aria-label="Application content">
       <RouterView />
     </main>
+
+    <NowPlayingBar />
+    <NextEpisodeOverlay />
   </div>
 </template>

@@ -59,5 +59,5 @@ pub const DEFAULT_SETTINGS: &[(&str, &str)] = &[
     ("auto_resume", "true"),
     ("finish_threshold_percent", "90"),
     ("finish_remaining_seconds", "120"),
-    ("progress_save_interval_seconds", "5"),
+    ("progress_save_interval_seconds", "900"),
 ];

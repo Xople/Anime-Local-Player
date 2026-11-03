@@ -1,0 +1,124 @@
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../fonts/inter-400.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("../fonts/inter-500.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("../fonts/inter-600.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("../fonts/inter-700.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url("../fonts/inter-800.ttf") format("truetype");
+}
+
+:root {
+  color-scheme: dark;
+
+  --ground: #0b0b0d;
+  --surface: #151518;
+  --surface-raised: #202024;
+  --surface-hover: #29292e;
+  --overlay: rgb(0 0 0 / 78%);
+
+  --text: #ffffff;
+  --muted: #bcbcc2;
+  --faint: #95959c;
+
+  --brand: #e50914;
+  --brand-hover: #f2212c;
+  --brand-soft: #3a1216;
+  --primary: #ffffff;
+  --primary-hover: #e5e5e8;
+  --primary-ink: #111114;
+
+  --rule: #24242a;
+  --control: #3b3b41;
+  --control-hover: #4b4b53;
+  --focus: #ffffff;
+
+  --success: #50c87f;
+  --warning: #e5a93b;
+  --danger: #ff8a92;
+
+  --radius-media: 4px;
+  --radius-control: 4px;
+  --radius-panel: 6px;
+
+  --header-height: 72px;
+  --mobile-nav-height: 68px;
+  --dock-height: 96px;
+  --page-width: 1600px;
+  --page-padding: clamp(16px, 3vw, 48px);
+  --gap: 16px;
+
+  --motion-fast: 140ms ease;
+  --motion: 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  --z-header: 30;
+  --z-dock: 40;
+  --z-next: 50;
+  --z-overlay: 60;
+
+  font-family: "Inter", system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--ground);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --ground: #f5f5f7;
+  --surface: #ffffff;
+  --surface-raised: #ececef;
+  --surface-hover: #e0e0e5;
+  --overlay: rgb(10 10 13 / 72%);
+
+  --text: #121216;
+  --muted: #55565d;
+  --faint: #67686f;
+
+  --brand: #d20d17;
+  --brand-hover: #b80a13;
+  --brand-soft: #ffe3e5;
+  --primary: #121216;
+  --primary-hover: #2b2b32;
+  --primary-ink: #ffffff;
+
+  --rule: #dedee3;
+  --control: #d3d3da;
+  --control-hover: #c0c0c8;
+  --focus: #121216;
+
+  --success: #1d7a4a;
+  --warning: #8a5b12;
+  --danger: #a51d28;
+}

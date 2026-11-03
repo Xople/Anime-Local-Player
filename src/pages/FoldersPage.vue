@@ -1,17 +1,15 @@
 <script setup lang="ts">
-import { onMounted } from 'vue';
+import { computed, onMounted } from 'vue';
 import { storeToRefs } from 'pinia';
-import {
-  PhArrowsClockwise,
-  PhFolderPlus,
-  PhMagnifyingGlass,
-} from '@phosphor-icons/vue';
+import { PhArrowsClockwise, PhFolder, PhFolderPlus } from '@phosphor-icons/vue';
 
-import VideoList from '@/components/VideoList.vue';
+import EmptyGuide from '@/components/ui/EmptyGuide.vue';
+import LibraryFilters from '@/components/library/LibraryFilters.vue';
+import VideoList from '@/components/library/VideoList.vue';
 import { useLibraryStore } from '@/stores/libraryStore';
 import { usePlaybackStore } from '@/stores/playbackStore';
 import { useSettingsStore } from '@/stores/settingsStore';
-import type { VideoItem, WatchStatus } from '@/types/video';
+import type { VideoItem } from '@/types/video';
 
 const libraryStore = useLibraryStore();
 const playbackStore = usePlaybackStore();
@@ -20,10 +18,9 @@ const {
   folders,
   videos,
   selectedFolderVideos,
+  selectedFolderSequence,
   selectedFolderId,
   selectedFolder,
-  searchQuery,
-  statusFilter,
   loading,
   error,
   hasFolders,
@@ -31,12 +28,15 @@ const {
 const { settings } = storeToRefs(settingsStore);
 const { error: playbackError } = storeToRefs(playbackStore);
 
-const statusFilters: Array<{ label: string; value: WatchStatus | 'all' }> = [
-  { label: 'All', value: 'all' },
-  { label: 'New', value: 'new' },
-  { label: 'Watching', value: 'watching' },
-  { label: 'Finished', value: 'finished' },
-];
+const folderCounts = computed(() => {
+  const counts = new Map<number, number>();
+
+  for (const video of videos.value) {
+    counts.set(video.folderId, (counts.get(video.folderId) ?? 0) + 1);
+  }
+
+  return counts;
+});
 
 onMounted(() => {
   void settingsStore.loadSettings();
@@ -45,7 +45,11 @@ onMounted(() => {
 
 async function playVideo(video: VideoItem) {
   try {
-    await playbackStore.startPlayback(video, settings.value);
+    await playbackStore.startPlayback(
+      video,
+      settings.value,
+      selectedFolderSequence.value,
+    );
   } catch {
     // Playback errors are exposed through playbackError for the page alert.
   }
@@ -65,18 +69,20 @@ async function rescanActiveFolder() {
   <section class="page-view folders-page">
     <header class="page-header">
       <div>
-        <p class="eyebrow">Sources</p>
         <h1>Folders</h1>
+        <p class="page-subtitle">
+          {{ videos.length }} titles from {{ folders.length }} local sources
+        </p>
       </div>
 
-      <div class="library-actions">
+      <div class="page-actions">
         <button
           class="button secondary"
           type="button"
           :disabled="loading || !hasFolders"
           @click="rescanActiveFolder()"
         >
-          <PhArrowsClockwise :size="18" weight="light" aria-hidden="true" />
+          <PhArrowsClockwise :size="17" weight="light" aria-hidden="true" />
           Rescan
         </button>
         <button
@@ -85,7 +91,7 @@ async function rescanActiveFolder() {
           :disabled="loading"
           @click="libraryStore.importSelectedFolder()"
         >
-          <PhFolderPlus :size="18" weight="light" aria-hidden="true" />
+          <PhFolderPlus :size="17" weight="light" aria-hidden="true" />
           Import Folder
         </button>
       </div>
@@ -94,18 +100,28 @@ async function rescanActiveFolder() {
     <p v-if="error" class="alert error">{{ error }}</p>
     <p v-if="playbackError" class="alert error">{{ playbackError }}</p>
 
-    <section class="folders-layout" aria-label="Folder browser">
+    <EmptyGuide
+      v-if="!loading && !hasFolders"
+      title="No local sources connected"
+      description="Choose a folder of anime or films. Local Watch scans it and keeps its records in local app data."
+      :steps="[
+        'Supported files are found recursively.',
+        'Original video files are never moved or renamed.',
+        'A rescan reconnects files that were moved.',
+      ]"
+      action-label="Import folder"
+      :disabled="loading"
+      @action="libraryStore.importSelectedFolder()"
+    />
+
+    <section v-else class="folders-layout" aria-label="Folder browser">
       <aside class="folder-browser-panel" aria-label="Imported folders">
-        <div class="folder-strip-header">
-          <span>Sources</span>
-          <small>{{ hasFolders ? `${folders.length} active` : 'No folders yet' }}</small>
+        <div class="folder-panel-header">
+          <h2>Sources</h2>
+          <small>{{ folders.length }} connected</small>
         </div>
 
-        <p v-if="!hasFolders" class="folder-empty-note">
-          No sources yet.
-        </p>
-
-        <ul v-else class="folder-list vertical">
+        <ul class="folder-list">
           <li>
             <button
               class="folder-source-button"
@@ -113,8 +129,12 @@ async function rescanActiveFolder() {
               :class="{ active: selectedFolderId === null }"
               @click="libraryStore.setSelectedFolder(null)"
             >
-              <strong>All sources</strong>
-              <span>{{ videos.length }} videos across {{ folders.length }} folders</span>
+              <PhFolder :size="19" weight="light" aria-hidden="true" />
+              <span class="folder-source-content">
+                <strong>All sources</strong>
+                <span>{{ videos.length }} titles across {{ folders.length }} folders</span>
+              </span>
+              <span class="folder-source-count">{{ videos.length }}</span>
             </button>
           </li>
 
@@ -125,43 +145,29 @@ async function rescanActiveFolder() {
               :class="{ active: selectedFolderId === folder.id }"
               @click="libraryStore.setSelectedFolder(folder.id)"
             >
-              <strong>{{ folder.name }}</strong>
-              <span>{{ folder.path }}</span>
+              <PhFolder :size="19" weight="light" aria-hidden="true" />
+              <span class="folder-source-content">
+                <strong>{{ folder.name }}</strong>
+                <span :title="folder.path">{{ folder.path }}</span>
+              </span>
+              <span class="folder-source-count">{{ folderCounts.get(folder.id) ?? 0 }}</span>
             </button>
           </li>
         </ul>
       </aside>
 
       <div class="folder-videos-panel">
-        <div class="toolbar">
-          <label class="search-box">
-            <PhMagnifyingGlass :size="17" weight="light" aria-hidden="true" />
-            <input v-model="searchQuery" type="search" placeholder="Search in folder" />
-          </label>
-
-          <div class="segmented-control" aria-label="Status filter">
-            <button
-              v-for="filter in statusFilters"
-              :key="filter.value"
-              type="button"
-              :class="{ active: statusFilter === filter.value }"
-              @click="libraryStore.setStatusFilter(filter.value)"
-            >
-              {{ filter.label }}
-            </button>
-          </div>
-        </div>
+        <LibraryFilters placeholder="Search in folder" />
 
         <VideoList
           :videos="selectedFolderVideos"
           :loading="loading"
           :title="selectedFolder ? selectedFolder.name : 'All folder videos'"
-          :eyebrow="selectedFolder ? 'Folder' : 'Sources'"
           :empty-title="selectedFolder ? 'No videos in this folder' : 'No videos in folders'"
           :empty-description="
             selectedFolder
               ? 'Rescan this folder or choose another source.'
-              : 'Import a local folder first, then choose a source.'
+              : 'The connected folders contain no supported video files.'
           "
           @play="playVideo"
           @mark-finished="libraryStore.markVideoFinished($event.id)"

@@ -1,0 +1,95 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue';
+import { PhArrowCounterClockwise, PhCheckCircle, PhPlay } from '@phosphor-icons/vue';
+
+import type { VideoItem, WatchStatus } from '@/types/video';
+import { formatDuration, formatFileSize, getVideoThumbnail } from '@/utils/media';
+import ProgressBar from '../ui/ProgressBar.vue';
+
+const props = defineProps<{
+  video: VideoItem;
+}>();
+
+const emit = defineEmits<{
+  play: [video: VideoItem];
+  markFinished: [video: VideoItem];
+  resetProgress: [video: VideoItem];
+}>();
+
+const statusLabel: Record<WatchStatus, string> = {
+  new: 'New',
+  watching: 'Watching',
+  finished: 'Finished',
+  missing: 'Missing',
+};
+
+const thumbnailFailed = ref(false);
+const thumbnailSrc = computed(() => getVideoThumbnail(props.video));
+const durationLabel = computed(() => formatDuration(props.video.duration || null));
+const sizeLabel = computed(() => formatFileSize(props.video.fileSize));
+
+watch(
+  () => props.video.thumbnailPath,
+  () => {
+    thumbnailFailed.value = false;
+  },
+);
+</script>
+
+<template>
+  <article class="video-card">
+    <button
+      class="video-thumb"
+      type="button"
+      :aria-label="`Play ${video.title}`"
+      @click="emit('play', video)"
+    >
+      <img
+        v-if="thumbnailSrc && !thumbnailFailed"
+        :src="thumbnailSrc"
+        :alt="`Frame from ${video.title}`"
+        loading="lazy"
+        @error="thumbnailFailed = true"
+      />
+      <span v-else class="video-thumb-fallback"><span>{{ video.extension.toUpperCase() }}</span></span>
+      <span class="video-duration">{{ durationLabel }}</span>
+      <span class="video-play-badge">
+        <PhPlay :size="17" weight="fill" aria-hidden="true" />
+      </span>
+    </button>
+
+    <div class="video-card-body">
+      <div class="video-card-heading">
+        <h3>{{ video.title }}</h3>
+        <span class="video-status" :class="video.status">{{ statusLabel[video.status] }}</span>
+      </div>
+
+      <p class="video-source" :title="`${video.fileName}, ${sizeLabel}`">
+        {{ video.fileName }}
+      </p>
+
+      <ProgressBar :value="video.watchedPercent" :label="`${video.title} progress`" />
+
+      <div class="video-card-actions">
+        <button
+          class="icon-button"
+          type="button"
+          aria-label="Mark as finished"
+          title="Mark as finished"
+          @click="emit('markFinished', video)"
+        >
+          <PhCheckCircle :size="16" weight="light" aria-hidden="true" />
+        </button>
+        <button
+          class="icon-button"
+          type="button"
+          aria-label="Reset progress"
+          title="Reset progress"
+          @click="emit('resetProgress', video)"
+        >
+          <PhArrowCounterClockwise :size="16" weight="light" aria-hidden="true" />
+        </button>
+      </div>
+    </div>
+  </article>
+</template>
