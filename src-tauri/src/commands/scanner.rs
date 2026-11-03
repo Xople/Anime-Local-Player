@@ -1,9 +1,9 @@
-use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use rusqlite::{params, Connection, OptionalExtension};
-use tauri::AppHandle;
+use tauri::async_runtime::spawn_blocking;
+use tauri::{AppHandle, Emitter};
 
 use crate::commands::settings;
 use crate::db;
@@ -71,9 +71,27 @@ pub struct VideoItem {
     pub status: String,
 }
 
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ThumbnailProgress {
+    folder_id: i64,
+    updated: usize,
+    total: usize,
+    generated: usize,
+    done: bool,
+}
+
+struct PendingThumbnail {
+    id: i64,
+    file_path: String,
+    existing_thumbnail_path: Option<String>,
+}
+
 #[tauri::command]
-pub fn initialize_database(app: AppHandle) -> Result<(), String> {
-    db::connect(&app).map(|_| ())
+pub async fn initialize_database(app: AppHandle) -> Result<(), String> {
+    spawn_blocking(move || db::connect(&app).map(|_| ()))
+        .await
+        .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -85,19 +103,60 @@ pub fn pick_folder() -> Result<Option<String>, String> {
 }
 
 #[tauri::command]
-pub fn scan_folder(folder_path: String) -> Result<ScanFolderResult, String> {
-    scan_folder_path(&folder_path)
+pub async fn scan_folder(folder_path: String) -> Result<ScanFolderResult, String> {
+    spawn_blocking(move || scan_folder_path(&folder_path))
+        .await
+        .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
-pub fn import_folder(app: AppHandle, folder_path: String) -> Result<ImportFolderResult, String> {
+pub async fn import_folder(
+    app: AppHandle,
+    folder_path: String,
+) -> Result<ImportFolderResult, String> {
+    spawn_blocking(move || import_folder_blocking(app, folder_path))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn rescan_folder(app: AppHandle, folder_id: i64) -> Result<ImportFolderResult, String> {
+    spawn_blocking(move || rescan_folder_blocking(app, folder_id))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn get_folders(app: AppHandle) -> Result<Vec<LibraryFolder>, String> {
+    spawn_blocking(move || get_folders_blocking(&app))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn get_videos(app: AppHandle) -> Result<Vec<VideoItem>, String> {
+    spawn_blocking(move || get_videos_blocking(&app))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn remove_folder(app: AppHandle, folder_id: i64) -> Result<(), String> {
+    spawn_blocking(move || remove_folder_blocking(&app, folder_id))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+fn import_folder_blocking(
+    app: AppHandle,
+    folder_path: String,
+) -> Result<ImportFolderResult, String> {
     let scan_result = scan_folder_path(&folder_path)?;
-    let connection = db::connect(&app)?;
-    let app_data_dir = db::app_data_dir(&app)?;
-    let thumbnail_dir = thumbnails::thumbnail_dir(&app_data_dir)?;
-    let app_settings = settings::load_app_settings(&connection)?;
-    let mpv_path = thumbnail_mpv_path(&app_settings);
-    let folder_id = persist_scan_result(&connection, &scan_result, &thumbnail_dir, mpv_path)?;
+    let mut connection = db::connect(&app)?;
+    let folder_id = persist_scan_result(&mut connection, &scan_result)?;
+    let pending_thumbnails = collect_pending_thumbnails(&connection, folder_id)?;
+
+    spawn_thumbnail_generation(app, folder_id, pending_thumbnails);
 
     Ok(ImportFolderResult {
         folder_id,
@@ -107,9 +166,8 @@ pub fn import_folder(app: AppHandle, folder_path: String) -> Result<ImportFolder
     })
 }
 
-#[tauri::command]
-pub fn rescan_folder(app: AppHandle, folder_id: i64) -> Result<ImportFolderResult, String> {
-    let connection = db::connect(&app)?;
+fn rescan_folder_blocking(app: AppHandle, folder_id: i64) -> Result<ImportFolderResult, String> {
+    let mut connection = db::connect(&app)?;
     let folder_path = connection
         .query_row(
             "SELECT path FROM folders WHERE id = ?1",
@@ -121,12 +179,10 @@ pub fn rescan_folder(app: AppHandle, folder_id: i64) -> Result<ImportFolderResul
         .ok_or_else(|| "Folder tidak ditemukan di library.".to_string())?;
 
     let scan_result = scan_folder_path(&folder_path)?;
-    let app_data_dir = db::app_data_dir(&app)?;
-    let thumbnail_dir = thumbnails::thumbnail_dir(&app_data_dir)?;
-    let app_settings = settings::load_app_settings(&connection)?;
-    let mpv_path = thumbnail_mpv_path(&app_settings);
-    let persisted_folder_id =
-        persist_scan_result(&connection, &scan_result, &thumbnail_dir, mpv_path)?;
+    let persisted_folder_id = persist_scan_result(&mut connection, &scan_result)?;
+    let pending_thumbnails = collect_pending_thumbnails(&connection, persisted_folder_id)?;
+
+    spawn_thumbnail_generation(app, persisted_folder_id, pending_thumbnails);
 
     Ok(ImportFolderResult {
         folder_id: persisted_folder_id,
@@ -136,11 +192,10 @@ pub fn rescan_folder(app: AppHandle, folder_id: i64) -> Result<ImportFolderResul
     })
 }
 
-#[tauri::command]
-pub fn get_folders(app: AppHandle) -> Result<Vec<LibraryFolder>, String> {
-    let connection = db::connect(&app)?;
+fn get_folders_blocking(app: &AppHandle) -> Result<Vec<LibraryFolder>, String> {
+    let connection = db::connect(app)?;
     let mut statement = connection
-        .prepare(
+        .prepare_cached(
             "
             SELECT id, path, name, is_active, last_scanned_at, created_at, updated_at
             FROM folders
@@ -168,11 +223,10 @@ pub fn get_folders(app: AppHandle) -> Result<Vec<LibraryFolder>, String> {
     Ok(folders)
 }
 
-#[tauri::command]
-pub fn get_videos(app: AppHandle) -> Result<Vec<VideoItem>, String> {
-    let connection = db::connect(&app)?;
+fn get_videos_blocking(app: &AppHandle) -> Result<Vec<VideoItem>, String> {
+    let connection = db::connect(app)?;
     let mut statement = connection
-        .prepare(
+        .prepare_cached(
             "
             SELECT
               videos.id,
@@ -238,9 +292,8 @@ pub fn get_videos(app: AppHandle) -> Result<Vec<VideoItem>, String> {
     Ok(videos)
 }
 
-#[tauri::command]
-pub fn remove_folder(app: AppHandle, folder_id: i64) -> Result<(), String> {
-    let connection = db::connect(&app)?;
+fn remove_folder_blocking(app: &AppHandle, folder_id: i64) -> Result<(), String> {
+    let connection = db::connect(app)?;
     connection
         .execute("DELETE FROM folders WHERE id = ?1", params![folder_id])
         .map(|_| ())
@@ -258,11 +311,7 @@ fn scan_folder_path(folder_path: &str) -> Result<ScanFolderResult, String> {
 
     let mut videos = Vec::new();
     scan_directory(&root, &mut videos)?;
-    videos.sort_by(|left, right| {
-        left.file_path
-            .to_lowercase()
-            .cmp(&right.file_path.to_lowercase())
-    });
+    videos.sort_by_cached_key(|video| video.file_path.to_lowercase());
 
     Ok(ScanFolderResult {
         folder_path: path_to_string(&root),
@@ -271,62 +320,84 @@ fn scan_folder_path(folder_path: &str) -> Result<ScanFolderResult, String> {
     })
 }
 
-fn scan_directory(path: &Path, videos: &mut Vec<ScannedVideoFile>) -> Result<(), String> {
-    let entries = fs::read_dir(path)
-        .map_err(|error| format!("Folder tidak bisa dibaca ({}): {error}", path.display()))?;
+fn scan_directory(root: &Path, videos: &mut Vec<ScannedVideoFile>) -> Result<(), String> {
+    let mut directories = vec![root.to_path_buf()];
 
-    for entry in entries {
-        let entry = entry.map_err(|error| format!("Unable to read directory entry: {error}"))?;
-        let entry_path = entry.path();
+    while let Some(path) = directories.pop() {
+        let entries = fs::read_dir(&path)
+            .map_err(|error| format!("Folder tidak bisa dibaca ({}): {error}", path.display()))?;
 
-        if should_skip_path(&entry_path) {
-            continue;
+        for entry in entries {
+            let entry =
+                entry.map_err(|error| format!("Unable to read directory entry: {error}"))?;
+            let entry_path = entry.path();
+
+            if should_skip_path(&entry_path) {
+                continue;
+            }
+
+            let file_type = entry
+                .file_type()
+                .map_err(|error| format!("Unable to read file type: {error}"))?;
+            let is_directory = if file_type.is_symlink() {
+                entry_path.is_dir()
+            } else {
+                file_type.is_dir()
+            };
+
+            if is_directory {
+                directories.push(entry_path);
+                continue;
+            }
+
+            let is_file = if file_type.is_symlink() {
+                entry_path.is_file()
+            } else {
+                file_type.is_file()
+            };
+
+            if !is_file {
+                continue;
+            }
+
+            let Some(extension) = normalized_extension(&entry_path) else {
+                continue;
+            };
+
+            if !SUPPORTED_VIDEO_EXTENSIONS.contains(&extension.as_str()) {
+                continue;
+            }
+
+            let metadata = entry
+                .metadata()
+                .map_err(|error| format!("Unable to read file metadata: {error}"))?;
+            let file_name = entry_path
+                .file_name()
+                .map(|value| value.to_string_lossy().to_string())
+                .unwrap_or_default();
+
+            videos.push(ScannedVideoFile {
+                file_path: path_to_string(&entry_path),
+                file_name,
+                title: cleanup_title(&entry_path),
+                extension,
+                file_size: metadata.len(),
+            });
         }
-
-        if entry_path.is_dir() {
-            scan_directory(&entry_path, videos)?;
-            continue;
-        }
-
-        if !entry_path.is_file() {
-            continue;
-        }
-
-        let Some(extension) = normalized_extension(&entry_path) else {
-            continue;
-        };
-
-        if !SUPPORTED_VIDEO_EXTENSIONS.contains(&extension.as_str()) {
-            continue;
-        }
-
-        let metadata = entry
-            .metadata()
-            .map_err(|error| format!("Unable to read file metadata: {error}"))?;
-        let file_name = entry_path
-            .file_name()
-            .map(|value| value.to_string_lossy().to_string())
-            .unwrap_or_default();
-
-        videos.push(ScannedVideoFile {
-            file_path: path_to_string(&entry_path),
-            file_name,
-            title: cleanup_title(&entry_path),
-            extension,
-            file_size: metadata.len(),
-        });
     }
 
     Ok(())
 }
 
 fn persist_scan_result(
-    connection: &Connection,
+    connection: &mut Connection,
     scan_result: &ScanFolderResult,
-    thumbnail_dir: &Path,
-    mpv_path: Option<&str>,
 ) -> Result<i64, String> {
-    connection
+    let transaction = connection
+        .transaction()
+        .map_err(|error| format!("Unable to start folder transaction: {error}"))?;
+
+    transaction
         .execute(
             "
             INSERT INTO folders (path, name, is_active, last_scanned_at, updated_at)
@@ -341,7 +412,7 @@ fn persist_scan_result(
         )
         .map_err(|error| format!("Unable to save folder: {error}"))?;
 
-    let folder_id = connection
+    let folder_id = transaction
         .query_row(
             "SELECT id FROM folders WHERE path = ?1",
             params![scan_result.folder_path],
@@ -349,18 +420,16 @@ fn persist_scan_result(
         )
         .map_err(|error| format!("Unable to resolve saved folder: {error}"))?;
 
-    connection
+    transaction
         .execute(
             "UPDATE videos SET is_missing = 1, updated_at = CURRENT_TIMESTAMP WHERE folder_id = ?1",
             params![folder_id],
         )
         .map_err(|error| format!("Unable to prepare folder rescan: {error}"))?;
 
-    let mut seen_paths = HashSet::new();
-    for video in &scan_result.videos {
-        seen_paths.insert(video.file_path.clone());
-        connection
-            .execute(
+    {
+        let mut statement = transaction
+            .prepare_cached(
                 "
                 INSERT INTO videos (
                   folder_id,
@@ -382,71 +451,162 @@ fn persist_scan_result(
                   is_missing = 0,
                   updated_at = CURRENT_TIMESTAMP
                 ",
-                params![
+            )
+            .map_err(|error| format!("Unable to prepare video insert: {error}"))?;
+
+        for video in &scan_result.videos {
+            statement
+                .execute(params![
                     folder_id,
                     video.file_path,
                     video.file_name,
                     video.title,
                     video.extension,
                     video.file_size as i64,
-                ],
-            )
-            .map_err(|error| format!("Unable to save video {}: {error}", video.file_name))?;
-
-        let video_id = connection
-            .query_row(
-                "SELECT id FROM videos WHERE file_path = ?1",
-                params![video.file_path],
-                |row| row.get::<_, i64>(0),
-            )
-            .map_err(|error| {
-                format!("Unable to resolve saved video {}: {error}", video.file_name)
-            })?;
-
-        let existing_thumbnail = connection
-            .query_row(
-                "SELECT thumbnail_path FROM videos WHERE id = ?1",
-                params![video_id],
-                |row| row.get::<_, Option<String>>(0),
-            )
-            .optional()
-            .map_err(|error| format!("Unable to load existing thumbnail: {error}"))?
-            .flatten();
-
-        let has_existing_thumbnail = existing_thumbnail
-            .as_deref()
-            .map(|path| Path::new(path).is_file())
-            .unwrap_or(false);
-
-        if !has_existing_thumbnail {
-            let output_path = thumbnail_dir.join(format!("video-{video_id}.jpg"));
-            if let Some(thumbnail_path) =
-                thumbnails::generate_video_thumbnail(&video.file_path, &output_path, mpv_path)
-                    .ok()
-                    .flatten()
-            {
-                connection
-                    .execute(
-                        "UPDATE videos SET thumbnail_path = ?1, updated_at = CURRENT_TIMESTAMP WHERE id = ?2",
-                        params![thumbnail_path, video_id],
-                    )
-                    .map_err(|error| {
-                        format!("Unable to save thumbnail path for {}: {error}", video.file_name)
-                    })?;
-            }
+                ])
+                .map_err(|error| format!("Unable to save video {}: {error}", video.file_name))?;
         }
     }
 
-    if seen_paths.is_empty() {
-        return Ok(folder_id);
-    }
+    transaction
+        .commit()
+        .map_err(|error| format!("Unable to commit folder scan: {error}"))?;
 
     Ok(folder_id)
 }
 
-fn thumbnail_mpv_path(settings: &settings::AppSettings) -> Option<&str> {
+fn collect_pending_thumbnails(
+    connection: &Connection,
+    folder_id: i64,
+) -> Result<Vec<PendingThumbnail>, String> {
+    let mut statement = connection
+        .prepare_cached("SELECT id, file_path, thumbnail_path FROM videos WHERE folder_id = ?1")
+        .map_err(|error| format!("Unable to prepare thumbnail query: {error}"))?;
+
+    let rows = statement
+        .query_map(params![folder_id], |row| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, Option<String>>(2)?,
+            ))
+        })
+        .map_err(|error| format!("Unable to read thumbnail state: {error}"))?;
+
+    let mut pending = Vec::new();
+
+    for row in rows {
+        let (id, file_path, existing_thumbnail_path) =
+            row.map_err(|error| format!("Unable to map thumbnail state: {error}"))?;
+
+        pending.push(PendingThumbnail {
+            id,
+            file_path,
+            existing_thumbnail_path,
+        });
+    }
+
+    Ok(pending)
+}
+
+fn spawn_thumbnail_generation(app: AppHandle, folder_id: i64, pending: Vec<PendingThumbnail>) {
+    if pending.is_empty() {
+        return;
+    }
+
+    let _ = spawn_blocking(move || {
+        let total = pending.len();
+        let mut updated = 0;
+        let mut generated = 0;
+
+        let connection = match db::connect(&app) {
+            Ok(connection) => connection,
+            Err(error) => {
+                eprintln!("Unable to open database for thumbnails: {error}");
+                return;
+            }
+        };
+
+        let app_data_dir = match db::app_data_dir(&app) {
+            Ok(path) => path,
+            Err(error) => {
+                eprintln!("Unable to resolve app data for thumbnails: {error}");
+                return;
+            }
+        };
+
+        let thumbnail_dir = match thumbnails::thumbnail_dir(&app_data_dir) {
+            Ok(path) => path,
+            Err(error) => {
+                eprintln!("Unable to prepare thumbnail directory: {error}");
+                return;
+            }
+        };
+
+        let app_settings = settings::load_app_settings(&connection).unwrap_or_default();
+        let mpv_path = thumbnail_mpv_path(&app_settings);
+        let mut update_statement = match connection.prepare_cached(
+            "UPDATE videos SET thumbnail_path = ?1, updated_at = CURRENT_TIMESTAMP WHERE id = ?2",
+        ) {
+            Ok(statement) => statement,
+            Err(error) => {
+                eprintln!("Unable to prepare thumbnail update: {error}");
+                return;
+            }
+        };
+
+        for video in pending {
+            updated += 1;
+
+            if video
+                .existing_thumbnail_path
+                .as_deref()
+                .map(|path| Path::new(path).is_file())
+                .unwrap_or(false)
+            {
+                continue;
+            }
+
+            let output_path = thumbnail_dir.join(format!("video-{}.jpg", video.id));
+
+            match thumbnails::generate_video_thumbnail(
+                &video.file_path,
+                &output_path,
+                mpv_path.as_deref(),
+            ) {
+                Ok(Some(thumbnail_path)) => {
+                    if update_statement
+                        .execute(params![thumbnail_path, video.id])
+                        .is_ok()
+                    {
+                        generated += 1;
+                    }
+                }
+                Ok(None) => {}
+                Err(error) => eprintln!("Unable to generate thumbnail for {}: {error}", video.id),
+            }
+
+            let done = updated == total;
+
+            if generated > 0 && (generated % 5 == 0 || done) {
+                let _ = app.emit(
+                    "library-thumbnails-updated",
+                    ThumbnailProgress {
+                        folder_id,
+                        updated,
+                        total,
+                        generated,
+                        done,
+                    },
+                );
+            }
+        }
+    });
+}
+
+fn thumbnail_mpv_path(settings: &settings::AppSettings) -> Option<String> {
     if settings.player_mode == "custom" && !settings.custom_mpv_path.trim().is_empty() {
-        return Some(settings.custom_mpv_path.trim());
+        return Some(settings.custom_mpv_path.trim().to_string());
     }
 
     None
@@ -495,4 +655,78 @@ fn path_to_string(path: &Path) -> String {
     }
 
     raw
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn create_temp_dir(name: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("system time should be after the unix epoch")
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!("local-watch-{name}-{nanos}"));
+        fs::create_dir_all(&path).expect("temporary directory should be created");
+        path
+    }
+
+    #[test]
+    fn scan_directory_filters_and_walks_without_recursion() {
+        let root = create_temp_dir("scan");
+        let nested = root.join("Season 1");
+        let hidden = root.join(".hidden");
+
+        fs::create_dir_all(&nested).expect("nested directory should be created");
+        fs::create_dir_all(&hidden).expect("hidden directory should be created");
+
+        for index in 0..250 {
+            fs::write(nested.join(format!("episode-{index:03}.mkv")), "test video")
+                .expect("video file should be created");
+        }
+
+        fs::write(root.join("cover.jpg"), "image").expect("image file should be created");
+        fs::write(hidden.join("secret.mkv"), "hidden").expect("hidden video should be created");
+
+        let result = scan_folder_path(&root.to_string_lossy()).expect("scan should succeed");
+
+        assert_eq!(result.videos.len(), 250);
+        assert!(result.videos.iter().all(|video| video.extension == "mkv"));
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn persist_scan_result_uses_one_transaction_and_reports_pending_thumbnails() {
+        let root = create_temp_dir("persist");
+        fs::create_dir_all(&root).expect("scan root should exist");
+
+        for index in 0..20 {
+            fs::write(root.join(format!("title-{index:02}.mp4")), "test video")
+                .expect("video file should be created");
+        }
+
+        let scan_result = scan_folder_path(&root.to_string_lossy()).expect("scan should succeed");
+        let mut connection = Connection::open_in_memory().expect("in-memory database should open");
+        db::run_migrations(&mut connection).expect("migrations should run");
+
+        let folder_id =
+            persist_scan_result(&mut connection, &scan_result).expect("scan result should persist");
+        let stored_count: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM videos WHERE folder_id = ?1",
+                params![folder_id],
+                |row| row.get(0),
+            )
+            .expect("video count should be readable");
+        let pending = collect_pending_thumbnails(&connection, folder_id)
+            .expect("pending thumbnails should read");
+
+        assert_eq!(stored_count, 20);
+        assert_eq!(pending.len(), 20);
+
+        let _ = fs::remove_dir_all(root);
+    }
 }

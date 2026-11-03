@@ -90,25 +90,35 @@ export const useLibraryStore = defineStore('library', {
     setSelectedFolder(folderId: number | null) {
       this.selectedFolderId = folderId;
     },
+    async fetchLibrary() {
+      const [folders, videos] = await Promise.all([getFolders(), getVideos()]);
+      this.folders = folders;
+      this.videos = videos;
+
+      if (
+        this.selectedFolderId !== null &&
+        !folders.some((folder) => folder.id === this.selectedFolderId)
+      ) {
+        this.selectedFolderId = null;
+      }
+    },
     async loadLibrary() {
       this.loading = true;
       this.error = null;
 
       try {
-        const [folders, videos] = await Promise.all([getFolders(), getVideos()]);
-        this.folders = folders;
-        this.videos = videos;
-
-        if (
-          this.selectedFolderId !== null &&
-          !folders.some((folder) => folder.id === this.selectedFolderId)
-        ) {
-          this.selectedFolderId = null;
-        }
+        await this.fetchLibrary();
       } catch (error) {
         this.error = getErrorMessage(error, 'Unable to load library.');
       } finally {
         this.loading = false;
+      }
+    },
+    async refreshLibrary() {
+      try {
+        await this.fetchLibrary();
+      } catch (error) {
+        this.error = getErrorMessage(error, 'Unable to refresh library.');
       }
     },
     async importSelectedFolder() {

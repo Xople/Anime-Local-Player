@@ -2,6 +2,7 @@ pub mod migrations;
 
 use std::fs;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use rusqlite::{params, Connection};
 use tauri::{AppHandle, Manager};
@@ -33,6 +34,10 @@ pub fn connect(app: &AppHandle) -> Result<Connection, String> {
     let connection =
         Connection::open(path).map_err(|error| format!("Unable to open database: {error}"))?;
 
+    connection
+        .busy_timeout(Duration::from_secs(5))
+        .map_err(|error| format!("Unable to configure database lock timeout: {error}"))?;
+
     run_migrations(&connection)?;
     Ok(connection)
 }
@@ -43,6 +48,7 @@ pub fn run_migrations(connection: &Connection) -> Result<(), String> {
             "
             PRAGMA foreign_keys = ON;
             PRAGMA journal_mode = WAL;
+            PRAGMA synchronous = NORMAL;
             ",
         )
         .map_err(|error| format!("Unable to configure database: {error}"))?;
@@ -60,6 +66,15 @@ pub fn run_migrations(connection: &Connection) -> Result<(), String> {
     connection
         .execute_batch(CREATE_SETTINGS_TABLE)
         .map_err(|error| format!("Unable to create settings table: {error}"))?;
+    connection
+        .execute_batch(
+            "
+            CREATE INDEX IF NOT EXISTS idx_videos_folder_id ON videos(folder_id);
+            CREATE INDEX IF NOT EXISTS idx_videos_active_missing ON videos(folder_id, is_missing);
+            CREATE INDEX IF NOT EXISTS idx_videos_title_sort ON videos(title COLLATE NOCASE);
+            ",
+        )
+        .map_err(|error| format!("Unable to create library indexes: {error}"))?;
 
     for (key, value) in DEFAULT_SETTINGS {
         connection

@@ -1,6 +1,6 @@
 [package]
 name = "local-watch-library"
-version = "0.2.0"
+version = "0.2.1"
 description = "Local Watch Library desktop app"
 authors = ["Local Watch Library"]
 edition = "2021"
