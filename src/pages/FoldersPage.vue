@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { storeToRefs } from 'pinia';
-import { PhArrowsClockwise, PhFolder, PhFolderPlus, PhLinkSimple } from '@phosphor-icons/vue';
+import {
+  PhArrowsClockwise, PhCaretDown, PhFolder, PhFolderPlus, PhFolders,
+  PhLinkSimple, PhListBullets, PhSquaresFour,
+} from '@phosphor-icons/vue';
 
 import EmptyGuide from '@/components/ui/EmptyGuide.vue';
 import LibraryFilters from '@/components/library/LibraryFilters.vue';
@@ -10,6 +13,7 @@ import { useLibraryStore } from '@/stores/libraryStore';
 import { usePlaybackStore } from '@/stores/playbackStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { groupByInitialLabel } from '@/utils/grouping';
+import { formatFileSize } from '@/utils/media';
 import type { VideoItem } from '@/types/video';
 
 const libraryStore = useLibraryStore();
@@ -26,11 +30,33 @@ const {
   error,
   hasFolders,
   importProgress,
+  searchQuery,
+  statusFilter,
+  fillerFilter,
 } = storeToRefs(libraryStore);
 const { settings } = storeToRefs(settingsStore);
 const { error: playbackError } = storeToRefs(playbackStore);
 
 const selectedLetter = ref('all');
+const viewKey = 'local-watch-folder-view';
+const listView = ref(localStorage.getItem(viewKey) !== 'grid');
+const mediaBytes = computed(() =>
+  videos.value.reduce((sum, video) => sum + (video.isMissing ? 0 : video.fileSize), 0),
+);
+const filtered = computed(() =>
+  !!searchQuery.value.trim() || statusFilter.value !== 'all' || fillerFilter.value !== 'all',
+);
+
+function setView(list: boolean) {
+  listView.value = list;
+  localStorage.setItem(viewKey, list ? 'list' : 'grid');
+}
+
+function clearFilters() {
+  libraryStore.setSearchQuery('');
+  libraryStore.setStatusFilter('all');
+  libraryStore.setFillerFilter('all');
+}
 
 const groupedFolders = computed(() =>
   groupByInitialLabel(libraryFolders.value, (summary) => summary.folder.name),
@@ -38,10 +64,10 @@ const groupedFolders = computed(() =>
 
 const letterOptions = computed(() => groupedFolders.value.map((group) => group.label));
 
-const visibleGroups = computed(() => {
+const visibleFolders = computed(() => {
   const group = groupedFolders.value.find((item) => item.label === selectedLetter.value);
 
-  return group ? [group] : groupedFolders.value;
+  return group?.items ?? groupedFolders.value.flatMap((item) => item.items);
 });
 
 onMounted(() => {
@@ -57,6 +83,12 @@ async function playVideo(video: VideoItem) {
   }
 }
 
+function selectFolder(id: number | null) {
+  libraryStore.setSelectedFolder(id);
+  if (id === null) selectedLetter.value = 'all';
+  window.scrollTo(0, 0);
+}
+
 async function rescanActiveFolder() {
   if (selectedFolderId.value === null) {
     await libraryStore.rescanAll();
@@ -70,14 +102,18 @@ async function rescanActiveFolder() {
 <template>
   <section class="page-view folders-page">
     <header class="page-header">
-      <div>
+      <div class="folders-heading">
         <h1>Folders</h1>
-        <p class="page-subtitle">
-          {{ videos.length }} titles from {{ folders.length }} local sources
+        <p v-if="selectedFolder" class="page-subtitle" :title="selectedFolder.path">
+          {{ selectedFolder.path }}
+        </p>
+        <p v-else-if="hasFolders" class="page-subtitle">
+          {{ folders.length }} local {{ folders.length === 1 ? 'folder' : 'folders' }}
+          <template v-if="mediaBytes"> · {{ formatFileSize(mediaBytes) }}</template>
         </p>
       </div>
 
-      <div class="page-actions">
+      <div v-if="hasFolders" class="page-actions">
         <button
           v-if="selectedFolderId !== null"
           class="button secondary"
@@ -85,17 +121,17 @@ async function rescanActiveFolder() {
           :disabled="loading || importProgress.active"
           @click="libraryStore.relink(selectedFolderId)"
         >
-          <PhLinkSimple :size="17" weight="light" aria-hidden="true" />
-          Relink Folder
+          <PhLinkSimple :size="16" weight="bold" aria-hidden="true" />
+          Relink
         </button>
         <button
           class="button secondary"
           type="button"
-          :disabled="loading || importProgress.active || !hasFolders"
+          :disabled="loading || importProgress.active"
           @click="rescanActiveFolder()"
         >
-          <PhArrowsClockwise :size="17" weight="light" aria-hidden="true" />
-          Rescan
+          <PhArrowsClockwise :size="16" weight="bold" aria-hidden="true" />
+          {{ selectedFolder ? 'Rescan' : 'Rescan all' }}
         </button>
         <button
           class="button primary"
@@ -103,8 +139,8 @@ async function rescanActiveFolder() {
           :disabled="loading || importProgress.active"
           @click="libraryStore.importSelectedFolder()"
         >
-          <PhFolderPlus :size="17" weight="light" aria-hidden="true" />
-          Import Folder
+          <PhFolderPlus :size="17" weight="bold" aria-hidden="true" />
+          Import folder
         </button>
       </div>
     </header>
@@ -130,91 +166,69 @@ async function rescanActiveFolder() {
       <aside class="folder-browser-panel" aria-label="Imported folders">
         <div class="folder-panel-header">
           <h2>Sources</h2>
-          <small>{{ folders.length }} connected</small>
+          <label v-if="letterOptions.length > 1" class="folder-select folder-initial">
+            <select v-model="selectedLetter" aria-label="Filter folders by first letter">
+              <option value="all">A–Z</option>
+              <option v-for="letter in letterOptions" :key="letter" :value="letter">{{ letter }}</option>
+            </select>
+            <PhCaretDown :size="12" weight="bold" aria-hidden="true" />
+          </label>
         </div>
 
-        <button
-          class="folder-source-button all-sources"
-          type="button"
-          :class="{ active: selectedFolderId === null }"
-          @click="libraryStore.setSelectedFolder(null)"
-        >
-          <PhFolder :size="19" weight="light" aria-hidden="true" />
-          <span class="folder-source-content">
-            <strong>All sources</strong>
-            <span>{{ videos.length }} titles across {{ folders.length }} folders</span>
-          </span>
-          <span class="folder-source-count">{{ videos.length }}</span>
+        <button class="folder-source-button all-sources" type="button"
+          :aria-pressed="selectedFolderId === null" @click="selectFolder(null)">
+          <PhFolders :size="19" :weight="selectedFolderId === null ? 'fill' : 'regular'" aria-hidden="true" />
+          <span>All folders</span>
+          <span class="folder-source-count">{{ videos.length.toLocaleString() }}</span>
         </button>
 
-        <div
-          v-if="letterOptions.length > 1"
-          class="letter-filters"
-          role="group"
-          aria-label="Filter sources by letter"
-        >
-          <button
-            class="letter-chip"
-            type="button"
-            :class="{ active: selectedLetter === 'all' }"
-            :aria-pressed="selectedLetter === 'all'"
-            @click="selectedLetter = 'all'"
-          >
-            All
-          </button>
-          <button
-            v-for="letter in letterOptions"
-            :key="letter"
-            class="letter-chip"
-            type="button"
-            :class="{ active: selectedLetter === letter }"
-            :aria-pressed="selectedLetter === letter"
-            @click="selectedLetter = letter"
-          >
-            {{ letter }}
-          </button>
-        </div>
-
-        <div v-for="group in visibleGroups" :key="group.label" class="folder-group">
-          <div class="folder-group-label">
-            <span class="folder-group-letter">{{ group.label }}</span>
-            <span class="folder-group-rule" aria-hidden="true"></span>
-            <small>{{ group.items.length }}</small>
-          </div>
-
-          <ul class="folder-list">
-            <li v-for="summary in group.items" :key="summary.folder.id">
-              <button
-                class="folder-source-button"
-                type="button"
-                :class="{ active: selectedFolderId === summary.folder.id }"
-                @click="libraryStore.setSelectedFolder(summary.folder.id)"
-              >
-                <PhFolder :size="19" weight="light" aria-hidden="true" />
-                <span class="folder-source-content">
-                  <strong>{{ summary.folder.name }}</strong>
-                  <span :title="summary.folder.path">{{ summary.folder.path }}</span>
-                </span>
-                <span class="folder-source-count">{{ summary.videoCount }}</span>
-              </button>
-            </li>
-          </ul>
-        </div>
+        <ul class="folder-list">
+          <li v-for="{ folder, videoCount } in visibleFolders" :key="folder.id">
+            <button class="folder-source-button" type="button" :title="folder.path"
+              :aria-pressed="selectedFolderId === folder.id" @click="selectFolder(folder.id)">
+              <PhFolder :size="18" :weight="selectedFolderId === folder.id ? 'fill' : 'regular'" aria-hidden="true" />
+              <span>{{ folder.name }}</span>
+              <span class="folder-source-count">{{ videoCount.toLocaleString() }}</span>
+            </button>
+          </li>
+        </ul>
       </aside>
 
       <div class="folder-videos-panel">
-        <LibraryFilters placeholder="Search in folder" />
+        <label class="folder-select folder-picker">
+          <select aria-label="Choose folder" :value="selectedFolderId ?? ''"
+            @change="selectFolder(Number(($event.target as HTMLSelectElement).value) || null)">
+            <option value="">All folders ({{ videos.length.toLocaleString() }})</option>
+            <optgroup v-for="group in groupedFolders" :key="group.label" :label="group.label">
+              <option v-for="{ folder, videoCount } in group.items" :key="folder.id" :value="folder.id">
+                {{ folder.name }} ({{ videoCount }})
+              </option>
+            </optgroup>
+          </select>
+          <PhCaretDown :size="12" weight="bold" aria-hidden="true" />
+        </label>
+        <LibraryFilters>
+          <div class="folder-views" role="group" aria-label="Video layout">
+            <button type="button" aria-label="List view" title="List view" :aria-pressed="listView"
+              @click="setView(true)">
+              <PhListBullets :size="18" weight="bold" aria-hidden="true" />
+            </button>
+            <button type="button" aria-label="Grid view" title="Grid view" :aria-pressed="!listView"
+              @click="setView(false)">
+              <PhSquaresFour :size="18" weight="bold" aria-hidden="true" />
+            </button>
+          </div>
+        </LibraryFilters>
 
         <VideoList
           :videos="selectedFolderVideos"
           :loading="loading"
-          :title="selectedFolder ? selectedFolder.name : 'All folder videos'"
-          :empty-title="selectedFolder ? 'No videos in this folder' : 'No videos in folders'"
-          :empty-description="
-            selectedFolder
-              ? 'Rescan this folder or choose another source.'
-              : 'The connected folders contain no supported video files.'
-          "
+          :rows="listView"
+          :title="selectedFolder?.name ?? 'All videos'"
+          :empty-title="filtered ? 'No matching videos' : 'No videos in this folder'"
+          :empty-description="filtered ? 'Try a different title or clear the filters.' : 'Rescan or choose another folder.'"
+          :empty-action-label="filtered ? 'Clear filters' : ''"
+          @empty-action="clearFilters"
           @play="playVideo"
           @mark-finished="libraryStore.markVideoFinished($event.id)"
           @reset-progress="libraryStore.resetVideoProgress($event.id)"

@@ -7,10 +7,6 @@
     max-width: 720px;
   }
 
-  .folders-layout {
-    grid-template-columns: minmax(240px, 280px) minmax(0, 1fr);
-  }
-
   .settings-row {
     grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
     gap: 20px;
@@ -69,30 +65,9 @@
     flex: 1;
   }
 
-  .library-toolbar {
-    grid-template-columns: 1fr;
-  }
-
-  .toolbar-filters {
-    justify-content: flex-start;
-  }
-
-  .status-filters {
-    padding-bottom: 4px;
-  }
-
-  .folders-layout {
-    grid-template-columns: 1fr;
-  }
-
   .empty-guide {
     grid-template-columns: 1fr;
     gap: 20px;
-  }
-
-  .folder-browser-panel {
-    position: static;
-    max-height: none;
   }
 
   .settings-row {

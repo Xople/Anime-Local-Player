@@ -8,6 +8,7 @@ import ProgressBar from '../ui/ProgressBar.vue';
 
 const props = defineProps<{
   video: VideoItem;
+  row?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -60,6 +61,7 @@ watch(
     <button
       class="video-thumb"
       type="button"
+      :tabindex="row ? -1 : undefined"
       :aria-label="`Play ${video.title}`"
       @click="emit('play', video)"
     >
@@ -72,30 +74,47 @@ watch(
       />
       <span v-else class="video-thumb-fallback"><span>{{ video.extension.toUpperCase() }}</span></span>
       <span
-        v-if="fillerBadge"
+        v-if="fillerBadge && !row"
         class="video-filler-badge"
         :class="fillerBadge.kind"
         :title="fillerBadge.title"
       >
         {{ fillerBadge.label }}
       </span>
-      <span class="video-duration">{{ durationLabel }}</span>
+      <span v-if="!row" class="video-duration">{{ durationLabel }}</span>
       <span class="video-play-badge">
         <PhPlay :size="17" weight="fill" aria-hidden="true" />
       </span>
     </button>
 
     <div class="video-card-body">
-      <div class="video-card-heading">
-        <h3>{{ video.title }}</h3>
-        <span class="video-status" :class="video.status">{{ statusLabel[video.status] }}</span>
-      </div>
-
-      <p class="video-source" :title="`${video.fileName}, ${sizeLabel}`">
-        {{ video.fileName }}
-      </p>
-
-      <ProgressBar :value="video.watchedPercent" :label="`${video.title} progress`" />
+      <template v-if="row">
+        <button class="row-title" type="button" :title="video.fileName" :aria-label="`Play ${video.title}`"
+          @click="emit('play', video)">
+          <strong>{{ video.title }}</strong>
+          <span>
+            {{ video.extension.toUpperCase() }}
+            <template v-if="video.duration"> · {{ durationLabel }}</template>
+            <span v-if="fillerBadge" class="row-filler" :title="fillerBadge.title"> · {{ fillerBadge.label }}</span>
+          </span>
+        </button>
+        <span class="row-size">{{ sizeLabel }}</span>
+        <div class="row-status">
+          <span class="video-status" :class="video.status">{{ statusLabel[video.status] }}</span>
+          <ProgressBar v-if="video.status === 'watching'" :value="video.watchedPercent"
+            :label="`${video.title} progress`" />
+        </div>
+      </template>
+      <template v-else>
+        <div class="video-card-heading">
+          <h3>{{ video.title }}</h3>
+          <span class="video-status" :class="video.status">{{ statusLabel[video.status] }}</span>
+        </div>
+        <p class="video-source" :title="`${video.fileName}, ${sizeLabel}`">
+          {{ video.fileName }}
+        </p>
+        <ProgressBar :value="video.watchedPercent" :label="`${video.title} progress`" />
+      </template>
 
       <div class="video-card-actions">
         <button
@@ -105,7 +124,7 @@ watch(
           title="Mark as finished"
           @click="emit('markFinished', video)"
         >
-          <PhCheckCircle :size="16" weight="light" aria-hidden="true" />
+          <PhCheckCircle :size="row ? 18 : 16" :weight="row ? 'regular' : 'light'" aria-hidden="true" />
         </button>
         <button
           class="icon-button"
@@ -114,7 +133,7 @@ watch(
           title="Reset progress"
           @click="emit('resetProgress', video)"
         >
-          <PhArrowCounterClockwise :size="16" weight="light" aria-hidden="true" />
+          <PhArrowCounterClockwise :size="row ? 18 : 16" :weight="row ? 'regular' : 'light'" aria-hidden="true" />
         </button>
       </div>
     </div>

@@ -263,56 +263,6 @@
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
 }
 
-.library-toolbar {
-  display: grid;
-  grid-template-columns: minmax(260px, 420px) minmax(0, auto);
-  gap: 16px;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.toolbar-filters {
-  display: flex;
-  flex-wrap: wrap;
-  min-width: 0;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px 14px;
-}
-
-.filler-filters {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px;
-  background: var(--surface);
-  border: 1px solid var(--rule);
-  border-radius: var(--radius-control);
-}
-
-.filler-filter-chip {
-  min-height: 30px;
-  padding: 0 10px;
-  color: var(--muted);
-  background: transparent;
-  border-radius: calc(var(--radius-control) - 1px);
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-  transition:
-    color var(--motion-fast),
-    background-color var(--motion-fast);
-}
-
-.filler-filter-chip:hover {
-  color: var(--text);
-}
-
-.filler-filter-chip.active {
-  color: var(--text);
-  background: var(--surface-raised);
-}
-
 .search-box {
   display: flex;
   min-height: 42px;
@@ -343,50 +293,6 @@
   color: var(--faint);
 }
 
-.status-filters {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 4px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.status-filters::-webkit-scrollbar {
-  display: none;
-}
-
-.status-filter {
-  position: relative;
-  min-height: 40px;
-  padding: 0 12px 2px;
-  color: var(--muted);
-  background: transparent;
-  font-size: 14px;
-  font-weight: 500;
-  white-space: nowrap;
-  transition: color var(--motion-fast);
-}
-
-.status-filter:hover {
-  color: var(--text);
-}
-
-.status-filter.active {
-  color: var(--text);
-  font-weight: 700;
-}
-
-.status-filter.active::after {
-  position: absolute;
-  right: 12px;
-  bottom: 0;
-  left: 12px;
-  height: 2px;
-  content: "";
-  background: var(--brand);
-}
-
 .video-section {
   display: grid;
   gap: 16px;
@@ -397,6 +303,10 @@
   align-items: end;
   justify-content: space-between;
   gap: 16px;
+}
+
+.video-heading {
+  display: contents;
 }
 
 .video-section-header h2 {
