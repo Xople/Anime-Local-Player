@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use crate::commands::playback::{PlayVideoRequest, PlayVideoResponse, PlaybackState};
 use crate::mpv::ipc;
+use crate::process;
 
 #[derive(Default)]
 pub struct PlaybackSessions {
@@ -57,7 +58,10 @@ impl PlayerMode {
 
 pub fn test_mpv_binary(mpv_path: Option<String>) -> Result<String, String> {
     let binary = resolve_mpv_binary(mpv_path.as_deref())?;
-    let output = Command::new(&binary)
+    let mut command = Command::new(&binary);
+    process::configure_hidden(&mut command);
+
+    let output = command
         .arg("--version")
         .stdin(Stdio::null())
         .output()

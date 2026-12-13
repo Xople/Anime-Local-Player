@@ -39,6 +39,85 @@
   font-size: 12px;
 }
 
+.all-sources {
+  margin-bottom: 6px;
+}
+
+.letter-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.letter-chip {
+  display: grid;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0 9px;
+  place-items: center;
+  color: var(--muted);
+  background: var(--surface-raised);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  font-size: 13px;
+  font-weight: 600;
+  transition:
+    color var(--motion-fast),
+    background-color var(--motion-fast);
+}
+
+.letter-chip:hover {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+
+.letter-chip.active {
+  color: var(--primary-ink);
+  background: var(--primary);
+}
+
+.folder-group {
+  display: grid;
+  gap: 8px;
+}
+
+.folder-group + .folder-group,
+.all-sources + .folder-group {
+  padding-top: 14px;
+  border-top: 1px solid var(--rule);
+}
+
+.folder-group-label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.folder-group-letter {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  color: var(--brand);
+  background: var(--brand-soft);
+  border-radius: var(--radius-control);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.folder-group-rule {
+  flex: 1 1 auto;
+  height: 1px;
+  background: var(--rule);
+}
+
+.folder-group-label small {
+  color: var(--faint);
+  font-size: 12px;
+}
+
 .folder-list {
   display: grid;
   gap: 6px;
@@ -58,10 +137,12 @@
   color: var(--muted);
   text-align: left;
   background: transparent;
+  border-left: 3px solid transparent;
   border-radius: var(--radius-control);
   transition:
     color var(--motion-fast),
-    background-color var(--motion-fast);
+    background-color var(--motion-fast),
+    border-color var(--motion-fast);
 }
 
 .folder-source-button:hover {
@@ -72,6 +153,7 @@
 .folder-source-button.active {
   color: var(--text);
   background: var(--surface-raised);
+  border-left-color: var(--brand);
 }
 
 .folder-source-button svg {

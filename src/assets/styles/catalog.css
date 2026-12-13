@@ -1,0 +1,409 @@
+.catalog-page {
+  gap: 24px;
+}
+
+.catalog-page .page-header {
+  margin-bottom: 0;
+}
+
+.catalog-page .page-header h1,
+.series-detail h1 {
+  font-weight: 800;
+  letter-spacing: -0.055em;
+}
+
+.catalog-page .page-header h1 {
+  font-size: clamp(2rem, 3.6vw, 2.9rem);
+}
+
+.catalog-spotlight {
+  min-height: clamp(310px, 41vh, 430px);
+  border: 1px solid var(--rule);
+  isolation: isolate;
+}
+
+.series-artwork {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--surface-raised);
+}
+
+.series-artwork img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 40%;
+}
+
+.series-artwork-placeholder {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  color: var(--faint);
+}
+
+.catalog-spotlight .series-artwork {
+  position: absolute;
+  inset: 0;
+}
+
+.catalog-spotlight .library-hero-scrim {
+  background: linear-gradient(90deg, rgb(12 11 11 / 97%) 0%, rgb(12 11 11 / 89%) 24%, rgb(12 11 11 / 55%) 55%, rgb(12 11 11 / 13%) 100%);
+}
+
+.catalog-spotlight .library-hero-content {
+  max-width: min(68%, 780px);
+  gap: 12px;
+  padding: clamp(24px, 4vw, 52px);
+}
+
+.catalog-spotlight h2 {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: clamp(2.25rem, 5.5vw, 5rem);
+  line-height: 1.02;
+  letter-spacing: -0.06em;
+  text-wrap: pretty;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.spotlight-label {
+  color: #ffc4bd;
+  font-size: 0.77rem;
+  font-weight: 650;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.catalog-spotlight .library-hero-summary {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.catalog-spotlight .library-hero-actions {
+  margin-top: 10px;
+}
+
+.button.cinema-action {
+  color: #fff;
+  background: #c33431;
+}
+
+.button.cinema-action:hover:not(:disabled) {
+  background: #ac2827;
+}
+
+.button.spotlight-link {
+  color: #fff;
+  background: rgb(22 21 21 / 82%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 23%);
+}
+
+.button.spotlight-link:hover {
+  background: #302b2b;
+}
+
+.catalog-spotlight :focus-visible {
+  outline-color: #fff;
+}
+
+.catalog-browse {
+  gap: 16px;
+}
+
+.catalog-toolbar {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.catalog-toolbar h2 {
+  min-width: 0;
+  font-size: clamp(1.28rem, 2vw, 1.65rem);
+  line-height: 1.2;
+  letter-spacing: -0.04em;
+}
+
+.catalog-toolbar .folder-search {
+  width: min(100%, 320px);
+}
+
+.series-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 208px), 1fr));
+  gap: 24px 18px;
+}
+
+.series-card {
+  display: block;
+  min-width: 0;
+  border-radius: var(--radius-media);
+}
+
+.series-card-media {
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-media);
+  background: var(--surface);
+}
+
+.series-card-media img {
+  transition: transform 230ms ease;
+}
+
+.series-card:hover img {
+  transform: scale(1.045);
+}
+
+.series-card-info {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 2px 12px;
+  padding: 11px 1px 0;
+}
+
+.series-card-info h3 {
+  overflow: hidden;
+  font-size: 0.98rem;
+  font-weight: 700;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.series-card-info p {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.series-card-info svg {
+  margin-top: 3px;
+  color: var(--faint);
+  transition: color var(--motion-fast), transform var(--motion-fast);
+}
+
+.series-card:hover svg {
+  color: var(--brand);
+  transform: translate(2px, -2px);
+}
+
+.series-page {
+  display: grid;
+  max-width: 1180px;
+  gap: 18px;
+}
+
+.series-back {
+  display: inline-flex;
+  width: fit-content;
+  min-height: 36px;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 0.88rem;
+  font-weight: 650;
+}
+
+.series-back:hover {
+  color: var(--text);
+}
+
+.series-detail {
+  display: grid;
+  gap: 38px;
+}
+
+.series-detail-heading {
+  display: grid;
+  grid-template-columns: minmax(165px, 225px) minmax(0, 1fr);
+  align-items: end;
+  gap: clamp(22px, 4vw, 50px);
+  padding: clamp(20px, 3vw, 38px);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+}
+
+.series-detail-cover {
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  border-radius: var(--radius-media);
+}
+
+.series-detail h1 {
+  overflow-wrap: anywhere;
+  font-size: clamp(2rem, 5vw, 4.6rem);
+  line-height: 1.01;
+  text-wrap: balance;
+}
+
+.series-detail-content {
+  display: grid;
+  gap: 13px;
+}
+
+.series-detail-count,
+.series-unavailable {
+  color: var(--muted);
+  font-size: 0.93rem;
+}
+
+.series-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 9px;
+}
+
+.series-episodes {
+  display: grid;
+  gap: 14px;
+}
+
+.season-select {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.season-select select {
+  min-height: 39px;
+  padding: 0 11px;
+  border: 1px solid var(--control);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.episode-list {
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--rule);
+  list-style: none;
+}
+
+.episode-list-row {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: 90px minmax(0, 1fr) minmax(85px, auto) auto;
+  align-items: center;
+  gap: 16px;
+  min-height: 64px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.episode-list-row:hover,
+.episode-list-row:focus-within {
+  background: var(--surface);
+}
+
+.episode-list-number,
+.episode-list-status {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.episode-list-title {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 9px;
+}
+
+.episode-list-title strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 0.91rem;
+  font-weight: 650;
+}
+
+.episode-filler {
+  color: var(--warning);
+  font-size: 0.75rem;
+}
+
+.episode-list-status {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.episode-list-status.watched {
+  color: var(--success);
+}
+
+.episode-play {
+  color: var(--text);
+}
+
+.playing-indicator.paused span {
+  animation: none;
+  background: var(--warning);
+}
+
+@media (max-width: 640px) {
+  .catalog-spotlight .library-hero-content {
+    max-width: 100%;
+  }
+
+  .catalog-spotlight .library-hero-scrim {
+    background: linear-gradient(0deg, rgb(12 11 11 / 98%) 0%, rgb(12 11 11 / 82%) 40%, rgb(12 11 11 / 14%) 100%);
+  }
+
+  .catalog-toolbar {
+    flex-wrap: wrap;
+  }
+
+  .series-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px 12px;
+  }
+
+  .series-detail-heading {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .series-detail-cover {
+    width: min(45%, 175px);
+  }
+
+  .episode-list-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "number play" "title play" "status play";
+    gap: 1px 10px;
+  }
+
+  .episode-list-number { grid-area: number; }
+  .episode-list-title { grid-area: title; }
+  .episode-list-status { grid-area: status; }
+  .episode-play { grid-area: play; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .series-card-media img,
+  .series-card-info svg {
+    transition: none;
+  }
+
+  .series-card:hover img,
+  .series-card:hover svg {
+    transform: none;
+  }
+}

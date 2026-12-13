@@ -59,7 +59,7 @@ pub fn run_migrations(connection: &Connection) -> Result<(), String> {
     connection
         .execute_batch(CREATE_VIDEOS_TABLE)
         .map_err(|error| format!("Unable to create videos table: {error}"))?;
-    ensure_videos_thumbnail_column(connection)?;
+    ensure_videos_columns(connection)?;
     connection
         .execute_batch(CREATE_WATCH_PROGRESS_TABLE)
         .map_err(|error| format!("Unable to create watch progress table: {error}"))?;
@@ -88,8 +88,8 @@ pub fn run_migrations(connection: &Connection) -> Result<(), String> {
     Ok(())
 }
 
-fn ensure_videos_thumbnail_column(connection: &Connection) -> Result<(), String> {
-    let has_column = {
+fn ensure_videos_columns(connection: &Connection) -> Result<(), String> {
+    let existing_columns = {
         let mut statement = connection
             .prepare("PRAGMA table_info(videos)")
             .map_err(|error| format!("Unable to inspect videos table: {error}"))?;
@@ -97,23 +97,32 @@ fn ensure_videos_thumbnail_column(connection: &Connection) -> Result<(), String>
             .query_map([], |row| row.get::<_, String>(1))
             .map_err(|error| format!("Unable to read videos table columns: {error}"))?;
 
-        let mut found = false;
+        let mut names = std::collections::HashSet::new();
         for column in columns {
-            if column.map_err(|error| format!("Unable to map videos table column: {error}"))?
-                == "thumbnail_path"
-            {
-                found = true;
-                break;
-            }
+            names.insert(
+                column.map_err(|error| format!("Unable to map videos table column: {error}"))?,
+            );
         }
 
-        found
+        names
     };
 
-    if !has_column {
-        connection
-            .execute("ALTER TABLE videos ADD COLUMN thumbnail_path TEXT", [])
-            .map_err(|error| format!("Unable to add thumbnail_path column: {error}"))?;
+    let required_columns = [
+        ("thumbnail_path", "ALTER TABLE videos ADD COLUMN thumbnail_path TEXT"),
+        ("episode_number", "ALTER TABLE videos ADD COLUMN episode_number INTEGER"),
+        (
+            "is_filler",
+            "ALTER TABLE videos ADD COLUMN is_filler INTEGER NOT NULL DEFAULT 0",
+        ),
+        ("filler_type", "ALTER TABLE videos ADD COLUMN filler_type TEXT"),
+    ];
+
+    for (column_name, sql) in required_columns {
+        if !existing_columns.contains(column_name) {
+            connection
+                .execute(sql, [])
+                .map_err(|error| format!("Unable to add {column_name} column: {error}"))?;
+        }
     }
 
     Ok(())

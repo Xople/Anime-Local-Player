@@ -7,60 +7,40 @@ import { useLibraryStore } from '@/stores/libraryStore';
 import { usePlaybackStore } from '@/stores/playbackStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { formatDuration, getVideoThumbnail } from '@/utils/media';
+import { getNextPlaybackVideo } from '@/utils/series';
 
 const libraryStore = useLibraryStore();
 const playbackStore = usePlaybackStore();
 const settingsStore = useSettingsStore();
 
-const { videos } = storeToRefs(libraryStore);
+const { seriesByVideo } = storeToRefs(libraryStore);
 const {
   nextPromptVideoId,
-  playbackSequenceIds,
   currentVideoId,
   currentPosition,
   currentDuration,
+  transitioning,
 } = storeToRefs(playbackStore);
 const { settings } = storeToRefs(settingsStore);
 
-const playbackSequence = computed(() =>
-  playbackSequenceIds.value
-    .map((id) => videos.value.find((video) => video.id === id))
-    .filter((video) => video !== undefined),
-);
-
-const currentVideo = computed(
-  () => playbackSequence.value.find((video) => video.id === currentVideoId.value) ?? null,
-);
-
 const nextVideo = computed(() => {
-  if (nextPromptVideoId.value === null) {
-    return null;
-  }
-
-  const currentIndex = playbackSequence.value.findIndex(
-    (video) => video.id === nextPromptVideoId.value,
-  );
-
-  if (currentIndex < 0) {
-    return null;
-  }
-
-  return playbackSequence.value.slice(currentIndex + 1).find((video) => !video.isMissing) ?? null;
+  const id = nextPromptVideoId.value;
+  return id === null ? null : getNextPlaybackVideo(seriesByVideo.value.get(id), id, settings.value.skipFiller);
 });
 
 const thumbnailFailed = ref(false);
 const thumbnailSrc = computed(() => (nextVideo.value ? getVideoThumbnail(nextVideo.value) : null));
 const remainingLabel = computed(() => {
   if (
-    currentVideo.value?.id !== nextPromptVideoId.value ||
+    currentVideoId.value !== nextPromptVideoId.value ||
     currentPosition.value === null ||
     currentDuration.value === null
   ) {
-    return 'Playing in your external player';
+    return 'Ready to play';
   }
 
   const remaining = Math.max(0, currentDuration.value - currentPosition.value);
-  return `${formatDuration(remaining)} left in ${currentVideo.value?.title ?? 'this video'}`;
+  return formatDuration(remaining) + ' left in the current episode';
 });
 
 watch(
@@ -76,14 +56,14 @@ async function playNextEpisode() {
   }
 
   try {
-    await playbackStore.startPlayback(nextVideo.value, settings.value, playbackSequence.value);
+    await playbackStore.startPlayback(nextVideo.value, settings.value);
   } catch {
     // Playback errors are already exposed through playbackStore.error.
   }
 }
 
 function dismissPrompt() {
-  playbackStore.nextPromptVideoId = null;
+  playbackStore.dismissNextPrompt();
 }
 </script>
 
@@ -101,12 +81,15 @@ function dismissPrompt() {
       </div>
 
       <div class="next-player-content">
-        <span class="next-player-label">Up next</span>
+        <div class="next-player-meta">
+          <span class="next-player-label">Up next</span>
+          <span v-if="nextVideo.isFiller" class="next-player-filler-tag">Filler</span>
+        </div>
         <strong>{{ nextVideo.title }}</strong>
         <p>{{ remainingLabel }}</p>
 
         <div class="next-player-actions">
-          <button class="button primary" type="button" @click="playNextEpisode">
+          <button class="button primary" type="button" :disabled="transitioning" @click="playNextEpisode">
             <PhPlay :size="16" weight="fill" aria-hidden="true" />
             Play next
           </button>

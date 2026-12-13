@@ -3,6 +3,7 @@ import { createRouter, createWebHashHistory, type RouteRecordRaw } from 'vue-rou
 import ContinueWatchingPage from '@/pages/ContinueWatchingPage.vue';
 import FoldersPage from '@/pages/FoldersPage.vue';
 import LibraryPage from '@/pages/LibraryPage.vue';
+import SeriesPage from '@/pages/SeriesPage.vue';
 import SettingsPage from '@/pages/SettingsPage.vue';
 
 const routes: RouteRecordRaw[] = [
@@ -19,6 +20,11 @@ const routes: RouteRecordRaw[] = [
     path: '/folders',
     name: 'folders',
     component: FoldersPage,
+  },
+  {
+    path: '/library/:seriesId',
+    name: 'series',
+    component: SeriesPage,
   },
   {
     path: '/continue-watching',

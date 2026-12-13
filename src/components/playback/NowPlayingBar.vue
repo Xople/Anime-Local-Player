@@ -15,7 +15,8 @@ const {
   currentVideoId,
   currentPosition,
   currentDuration,
-  polling,
+  currentPaused,
+  transitioning,
 } = storeToRefs(playbackStore);
 
 const stopping = ref(false);
@@ -70,7 +71,7 @@ async function stopPlayback() {
 
     <div class="now-playing-content">
       <div class="now-playing-heading">
-        <span class="playing-indicator" v-if="polling"><span></span>Playing</span>
+        <span class="playing-indicator" :class="{ paused: currentPaused }"><span></span>{{ currentPaused ? 'Paused' : 'Playing' }}</span>
         <strong>{{ currentVideo.title }}</strong>
       </div>
 
@@ -84,7 +85,7 @@ async function stopPlayback() {
 
     <div class="now-playing-actions">
       <span class="now-playing-note">External player window</span>
-      <button class="button danger" type="button" :disabled="stopping" @click="stopPlayback">
+      <button class="button danger" type="button" :disabled="stopping || transitioning" @click="stopPlayback">
         <PhPauseCircle :size="17" weight="light" aria-hidden="true" />
         {{ stopping ? 'Stopping' : 'Stop' }}
       </button>

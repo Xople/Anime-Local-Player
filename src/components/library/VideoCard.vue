@@ -27,6 +27,25 @@ const thumbnailFailed = ref(false);
 const thumbnailSrc = computed(() => getVideoThumbnail(props.video));
 const durationLabel = computed(() => formatDuration(props.video.duration || null));
 const sizeLabel = computed(() => formatFileSize(props.video.fileSize));
+const fillerBadge = computed(() => {
+  if (props.video.isFiller) {
+    return {
+      label: 'Filler',
+      kind: 'filler',
+      title: 'Filler episode (AnimeFillerList)',
+    };
+  }
+
+  if (props.video.fillerType === 'mixed') {
+    return {
+      label: 'Mixed',
+      kind: 'mixed',
+      title: 'Mixed Canon/Filler episode (AnimeFillerList)',
+    };
+  }
+
+  return null;
+});
 
 watch(
   () => props.video.thumbnailPath,
@@ -52,6 +71,14 @@ watch(
         @error="thumbnailFailed = true"
       />
       <span v-else class="video-thumb-fallback"><span>{{ video.extension.toUpperCase() }}</span></span>
+      <span
+        v-if="fillerBadge"
+        class="video-filler-badge"
+        :class="fillerBadge.kind"
+        :title="fillerBadge.title"
+      >
+        {{ fillerBadge.label }}
+      </span>
       <span class="video-duration">{{ durationLabel }}</span>
       <span class="video-play-badge">
         <PhPlay :size="17" weight="fill" aria-hidden="true" />

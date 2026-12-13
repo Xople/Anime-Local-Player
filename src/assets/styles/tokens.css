@@ -67,9 +67,9 @@
   --warning: #e5a93b;
   --danger: #ff8a92;
 
-  --radius-media: 4px;
-  --radius-control: 4px;
-  --radius-panel: 6px;
+  --radius-media: 10px;
+  --radius-control: 8px;
+  --radius-panel: 14px;
 
   --header-height: 72px;
   --mobile-nav-height: 68px;

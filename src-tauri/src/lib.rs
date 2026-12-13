@@ -1,18 +1,35 @@
 mod commands;
 mod db;
+mod filler;
 mod mpv;
+mod phone;
+mod process;
 mod thumbnails;
+
+use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .manage(mpv::controller::PlaybackSessions::default())
+        .manage(phone::Sharing::default())
+        .on_window_event(|window, event| {
+            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+                let _ = tauri::async_runtime::block_on(phone::stop_phone(window.state()));
+            }
+        })
         .invoke_handler(tauri::generate_handler![
+            phone::phone_networks,
+            phone::phone_status,
+            phone::start_phone,
+            phone::stop_phone,
             commands::scanner::initialize_database,
             commands::scanner::pick_folder,
             commands::scanner::scan_folder,
             commands::scanner::import_folder,
             commands::scanner::rescan_folder,
+            commands::scanner::relink_folder,
+            commands::artwork::get_series_poster,
             commands::scanner::get_folders,
             commands::scanner::get_videos,
             commands::scanner::remove_folder,

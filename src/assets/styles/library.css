@@ -32,7 +32,6 @@
   inset: 0;
   background: linear-gradient( /* taste-skill-ignore: neutral scrim over a real video frame or brand key art. */
     90deg,
-    90deg,
     rgb(0 0 0 / 86%) 0%,
     rgb(0 0 0 / 64%) 42%,
     rgb(0 0 0 / 22%) 72%,
@@ -122,12 +121,196 @@
   gap: 24px;
 }
 
+.folder-spotlight {
+  min-height: 420px;
+}
+
+.folder-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 20px 16px;
+}
+
+.folder-card {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.folder-thumb {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  color: #ffffff;
+  background: var(--surface-raised);
+  border-radius: var(--radius-media);
+  cursor: pointer;
+  transition: transform var(--motion);
+}
+
+.folder-thumb:hover {
+  transform: scale(1.02);
+}
+
+.folder-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.folder-thumb-fallback {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--brand);
+  background: var(--surface-raised);
+}
+
+.folder-thumb::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  /* taste-skill-ignore: hover scrim makes the folder action legible over a real frame. */
+  background: linear-gradient(180deg, transparent 52%, rgb(0 0 0 / 58%)); /* taste-skill-ignore: hover scrim over a real thumbnail. */
+  opacity: 0;
+  transition: opacity var(--motion-fast);
+}
+
+.folder-thumb:hover::after,
+.folder-thumb:focus-visible::after {
+  opacity: 1;
+}
+
+.folder-play-badge {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 1;
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  color: var(--primary-ink);
+  background: var(--primary);
+  border-radius: 50%;
+  opacity: 0;
+  transform: translateY(5px);
+  transition:
+    opacity var(--motion-fast),
+    transform var(--motion-fast);
+}
+
+.folder-thumb:hover .folder-play-badge,
+.folder-thumb:focus-visible .folder-play-badge {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.folder-card-body {
+  display: grid;
+  gap: 5px;
+}
+
+.folder-card-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: start;
+}
+
+.folder-card-heading h3 {
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder-card-heading span,
+.folder-last-watched {
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.folder-last-watched {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder-progress {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 7px;
+  align-items: center;
+  margin-top: 3px;
+  color: var(--faint);
+  font-size: 11px;
+}
+
+.folder-progress .progress-track {
+  height: 3px;
+}
+
+.folder-search {
+  width: min(100%, 420px);
+}
+
+.folder-loading {
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+}
+
 .library-toolbar {
   display: grid;
   grid-template-columns: minmax(260px, 420px) minmax(0, auto);
   gap: 16px;
   align-items: center;
   justify-content: space-between;
+}
+
+.toolbar-filters {
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px 14px;
+}
+
+.filler-filters {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-control);
+}
+
+.filler-filter-chip {
+  min-height: 30px;
+  padding: 0 10px;
+  color: var(--muted);
+  background: transparent;
+  border-radius: calc(var(--radius-control) - 1px);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    color var(--motion-fast),
+    background-color var(--motion-fast);
+}
+
+.filler-filter-chip:hover {
+  color: var(--text);
+}
+
+.filler-filter-chip.active {
+  color: var(--text);
+  background: var(--surface-raised);
 }
 
 .search-box {
@@ -326,6 +509,35 @@
   font-weight: 600;
   opacity: 0;
   transition: opacity var(--motion-fast);
+}
+
+.video-filler-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.35;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+
+.video-filler-badge.filler {
+  color: #141007;
+  background: #f5b942;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 45%);
+}
+
+.video-filler-badge.mixed {
+  color: #f4f4f6;
+  background: rgb(16 16 20 / 82%);
+  border: 1px solid rgb(255 255 255 / 22%);
 }
 
 .video-thumb:hover .video-duration,

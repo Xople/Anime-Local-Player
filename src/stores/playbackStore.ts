@@ -1,224 +1,160 @@
 import { defineStore } from 'pinia';
 
-import {
-  getPlaybackState,
-  playVideo,
-  saveProgress,
-  stopPlayback,
-} from '@/services/playbackService';
 import { getErrorMessage } from '@/services/errors';
+import { getPlaybackState, playVideo, saveProgress, stopPlayback } from '@/services/playbackService';
+import type { PlaybackState } from '@/types/playback';
 import type { AppSettings } from '@/types/settings';
 import type { VideoItem } from '@/types/video';
 import { useLibraryStore } from './libraryStore';
 
-const PLAYBACK_POLL_INTERVAL_MS = 5000;
-const MIN_PROGRESS_SAVE_INTERVAL_SECONDS = 900;
+const POLL_INTERVAL_MS = 5000;
 
-interface PlaybackState {
-  activeSessionId: string | null;
-  currentVideoId: number | null;
-  currentPosition: number | null;
-  currentDuration: number | null;
-  nextPromptVideoId: number | null;
-  playbackSequenceIds: number[];
-  polling: boolean;
-  pollInFlight: boolean;
-  pollTimer: number | null;
-  lastProgressSaveAt: number | null;
-  progressSaveIntervalSeconds: number;
-  finishThresholdPercent: number;
-  finishRemainingSeconds: number;
-  error: string | null;
+interface PositionSample {
+  position: number;
+  duration: number;
 }
 
+let pendingPoll: Promise<void> | undefined;
+
 export const usePlaybackStore = defineStore('playback', {
-  state: (): PlaybackState => ({
-    activeSessionId: null,
-    currentVideoId: null,
-    currentPosition: null,
-    currentDuration: null,
-    nextPromptVideoId: null,
-    playbackSequenceIds: [],
-    polling: false,
-    pollInFlight: false,
-    pollTimer: null,
-    lastProgressSaveAt: null,
-    progressSaveIntervalSeconds: MIN_PROGRESS_SAVE_INTERVAL_SECONDS,
+  state: () => ({
+    activeSessionId: null as string | null,
+    currentVideoId: null as number | null,
+    currentPosition: null as number | null,
+    currentDuration: null as number | null,
+    currentPaused: false,
+    nextPromptVideoId: null as number | null,
+    dismissedNextVideoId: null as number | null,
+    transitioning: false,
+    pollTimer: null as number | null,
+    lastSaved: null as PositionSample | null,
+    lastProgressSaveAt: 0,
+    progressSaveIntervalSeconds: 15,
     finishThresholdPercent: 90,
     finishRemainingSeconds: 120,
-    error: null,
+    error: null as string | null,
   }),
   actions: {
-    async startPlayback(video: VideoItem, settings: AppSettings, sequenceVideos: VideoItem[] = []) {
-      await this.saveCurrentProgress(true);
-      this.stopPolling();
+    async startPlayback(video: VideoItem, settings: AppSettings, resume = settings.autoResume) {
+      if (this.transitioning) return;
+      this.transitioning = true;
       this.error = null;
-      this.nextPromptVideoId = null;
-      this.playbackSequenceIds = normalizePlaybackSequence(video, sequenceVideos);
-
-      const shouldResume =
-        settings.autoResume && video.lastPosition > 30 && !video.isFinished;
-      const mpvPath =
-        settings.playerMode === 'custom' ? settings.customMpvPath.trim() || null : null;
-
       try {
-        const response = await playVideo(video, {
+        await pendingPoll;
+        await this.checkpointActivePlayback();
+        const current = useLibraryStore().videos.find((item) => item.id === video.id) ?? video;
+        const shouldResume = resume && current.lastPosition > 0 && !current.isFinished;
+        const response = await playVideo(current, {
           playerMode: settings.playerMode,
-          startPosition: shouldResume ? video.lastPosition : 0,
-          mpvPath,
+          startPosition: shouldResume ? current.lastPosition : 0,
+          mpvPath: settings.playerMode === 'custom' ? settings.customMpvPath.trim() || null : null,
         });
 
+        this.clearActiveSession();
+        this.nextPromptVideoId = null;
+        this.dismissedNextVideoId = null;
         if (response.sessionId) {
           this.activeSessionId = response.sessionId;
-          this.currentVideoId = video.id;
-          this.currentPosition = null;
-          this.currentDuration = null;
+          this.currentVideoId = current.id;
           this.lastProgressSaveAt = Date.now();
-          this.progressSaveIntervalSeconds = Math.max(
-            MIN_PROGRESS_SAVE_INTERVAL_SECONDS,
-            settings.progressSaveIntervalSeconds,
-          );
+          this.progressSaveIntervalSeconds = settings.progressSaveIntervalSeconds;
           this.finishThresholdPercent = settings.finishThresholdPercent;
           this.finishRemainingSeconds = settings.finishRemainingSeconds;
-          this.startPolling(video.id);
-        } else {
-          this.clearActiveSession();
+          this.pollTimer = window.setInterval(() => this.schedulePoll(), POLL_INTERVAL_MS);
         }
       } catch (error) {
         this.error = getErrorMessage(error, 'Unable to start playback.');
         throw error;
+      } finally {
+        this.transitioning = false;
+        this.schedulePoll();
       }
     },
-    startPolling(videoId: number) {
-      this.stopPolling();
-      this.polling = true;
-
-      this.pollTimer = window.setInterval(() => {
-        void this.pollPlayback(videoId);
-      }, PLAYBACK_POLL_INTERVAL_MS);
-
-      void this.pollPlayback(videoId);
+    schedulePoll() {
+      if (!this.activeSessionId || this.transitioning || pendingPoll) return;
+      pendingPoll = this.pollPlayback(this.activeSessionId).finally(() => { pendingPoll = undefined; });
     },
-    async pollPlayback(videoId: number) {
-      if (!this.activeSessionId) {
-        this.stopPolling();
-        return;
-      }
-
-      if (this.pollInFlight) {
-        return;
-      }
-
-      this.pollInFlight = true;
-
+    async pollPlayback(sessionId: string) {
       try {
-        const state = await getPlaybackState(this.activeSessionId);
-
-        if (typeof state.timePos === 'number' && typeof state.duration === 'number') {
-          this.currentPosition = state.timePos;
-          this.currentDuration = state.duration;
-          this.updateNextPrompt(videoId, state.timePos, state.duration);
-        }
-
-        if (!state.isRunning) {
-          await this.saveCurrentProgress(true);
-          this.clearActiveSession();
-          return;
-        }
-
-        await this.saveCurrentProgress(false);
+        const state = await getPlaybackState(sessionId);
+        if (this.activeSessionId !== sessionId) return;
+        this.acceptSample(state);
+        await this.saveCurrentProgress(!state.isRunning || state.paused === true);
+        if (!state.isRunning) this.clearActiveSession();
       } catch (error) {
         this.error = getErrorMessage(error, 'Unable to read playback state.');
-      } finally {
-        this.pollInFlight = false;
       }
     },
+    acceptSample(state: PlaybackState) {
+      this.currentPaused = state.paused ?? this.currentPaused;
+      const { timePos, duration } = state;
+      if (timePos === null || duration === null || !Number.isFinite(timePos) ||
+        !Number.isFinite(duration) || timePos < 0 || duration <= 0 ||
+        (timePos === 0 && this.currentPosition === null)) return;
+
+      this.currentPosition = timePos;
+      this.currentDuration = duration;
+      const watchedPercent = (timePos / duration) * 100;
+      const nearEnd = watchedPercent >= this.finishThresholdPercent ||
+        (watchedPercent >= 50 && duration - timePos <= this.finishRemainingSeconds);
+      const id = this.currentVideoId;
+      this.nextPromptVideoId = nearEnd && id !== this.dismissedNextVideoId ? id : null;
+    },
     async saveCurrentProgress(force: boolean) {
-      if (
-        this.currentVideoId === null ||
-        typeof this.currentPosition !== 'number' ||
-        typeof this.currentDuration !== 'number'
-      ) {
-        return;
-      }
-
+      const { currentVideoId, currentPosition, currentDuration, lastSaved } = this;
+      if (currentVideoId === null || currentPosition === null || currentDuration === null) return;
+      if (lastSaved?.position === currentPosition && lastSaved.duration === currentDuration) return;
       const now = Date.now();
-      const intervalMs =
-        Math.max(MIN_PROGRESS_SAVE_INTERVAL_SECONDS, this.progressSaveIntervalSeconds) *
-        1000;
-
-      if (!force && this.lastProgressSaveAt !== null && now - this.lastProgressSaveAt < intervalMs) {
-        return;
-      }
+      if (!force && now - this.lastProgressSaveAt < this.progressSaveIntervalSeconds * 1000) return;
 
       try {
-        await saveProgress(this.currentVideoId, this.currentPosition, this.currentDuration);
+        const progress = await saveProgress(currentVideoId, currentPosition, currentDuration);
+        useLibraryStore().applySavedProgress(currentVideoId, progress);
+        this.lastSaved = { position: currentPosition, duration: currentDuration };
         this.lastProgressSaveAt = now;
-        await useLibraryStore().loadLibrary();
       } catch (error) {
         this.error = getErrorMessage(error, 'Unable to save playback progress.');
       }
     },
-    updateNextPrompt(videoId: number, position: number, duration: number) {
-      if (duration <= 0) {
-        return;
+    async checkpointActivePlayback() {
+      if (!this.activeSessionId) return;
+      try {
+        this.acceptSample(await getPlaybackState(this.activeSessionId));
+      } catch {
+        // The last sampled position can still be saved after the player closes.
       }
-
-      const watchedPercent = (position / duration) * 100;
-      const remainingSeconds = duration - position;
-      const nearEnd =
-        watchedPercent >= this.finishThresholdPercent ||
-        remainingSeconds <= this.finishRemainingSeconds;
-
-      if (nearEnd) {
-        this.nextPromptVideoId = videoId;
-      } else if (this.nextPromptVideoId === videoId) {
-        this.nextPromptVideoId = null;
-      }
+      await this.saveCurrentProgress(true);
+    },
+    dismissNextPrompt() {
+      this.dismissedNextVideoId = this.nextPromptVideoId;
+      this.nextPromptVideoId = null;
     },
     async stopActivePlayback() {
-      await this.saveCurrentProgress(true);
-
-      if (this.activeSessionId) {
-        await stopPlayback(this.activeSessionId);
+      if (this.transitioning || !this.activeSessionId) return;
+      this.transitioning = true;
+      this.error = null;
+      try {
+        await pendingPoll;
+        await this.checkpointActivePlayback();
+        if (this.activeSessionId) await stopPlayback(this.activeSessionId);
+        this.clearActiveSession();
+        this.nextPromptVideoId = null;
+      } catch (error) {
+        this.error = getErrorMessage(error, 'Unable to stop playback.');
+        throw error;
+      } finally {
+        this.transitioning = false;
       }
-
-      this.clearActiveSession();
-    },
-    stopPolling() {
-      if (this.pollTimer !== null) {
-        window.clearInterval(this.pollTimer);
-        this.pollTimer = null;
-      }
-
-      this.polling = false;
     },
     clearActiveSession() {
-      this.stopPolling();
+      if (this.pollTimer !== null) window.clearInterval(this.pollTimer);
+      this.pollTimer = null;
       this.activeSessionId = null;
       this.currentVideoId = null;
       this.currentPosition = null;
       this.currentDuration = null;
-      this.lastProgressSaveAt = null;
-      this.pollInFlight = false;
-    },
-    clearSession() {
-      this.clearActiveSession();
-      this.nextPromptVideoId = null;
-      this.playbackSequenceIds = [];
-      this.error = null;
+      this.currentPaused = false;
+      this.lastSaved = null;
     },
   },
 });
-
-function normalizePlaybackSequence(video: VideoItem, sequenceVideos: VideoItem[]) {
-  const sequenceIds = sequenceVideos
-    .filter((item) => !item.isMissing)
-    .map((item) => item.id);
-
-  if (sequenceIds.includes(video.id)) {
-    return sequenceIds;
-  }
-
-  return [video.id, ...sequenceIds.filter((id) => id !== video.id)];
-}

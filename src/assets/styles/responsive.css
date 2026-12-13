@@ -28,7 +28,23 @@
   }
 
   .top-nav-inner {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 10px;
+  }
+
+  .import-indicator {
+    min-width: 120px;
+    max-width: 160px;
+  }
+
+  .import-indicator span {
+    display: none;
+  }
+
+  .app-notification {
+    right: 12px;
+    left: 12px;
+    max-width: none;
   }
 
   .app-bottom-nav {
@@ -55,6 +71,10 @@
 
   .library-toolbar {
     grid-template-columns: 1fr;
+  }
+
+  .toolbar-filters {
+    justify-content: flex-start;
   }
 
   .status-filters {
@@ -133,7 +153,9 @@
   }
 
   .video-grid,
-  .loading-grid {
+  .loading-grid,
+  .folder-grid,
+  .folder-loading {
     grid-template-columns: 1fr;
   }
 

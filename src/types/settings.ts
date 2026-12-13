@@ -7,6 +7,8 @@ export interface AppSettings {
   finishThresholdPercent: number;
   finishRemainingSeconds: number;
   progressSaveIntervalSeconds: number;
+  skipFiller: boolean;
+  onlineFiller: boolean;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -15,5 +17,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoResume: true,
   finishThresholdPercent: 90,
   finishRemainingSeconds: 120,
-  progressSaveIntervalSeconds: 900,
+  progressSaveIntervalSeconds: 15,
+  skipFiller: false,
+  onlineFiller: false,
 };

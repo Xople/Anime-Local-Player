@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use crate::mpv::controller::resolve_mpv_binary;
+use crate::process;
 
 pub fn thumbnail_dir(app_data_dir: &Path) -> Result<PathBuf, String> {
     let path = app_data_dir.join("thumbnails");
@@ -37,7 +38,10 @@ pub fn generate_video_thumbnail(
 }
 
 fn generate_with_ffmpeg(video_path: &str, output_path: &Path) -> Result<bool, String> {
-    let status = Command::new("ffmpeg")
+    let mut command = Command::new("ffmpeg");
+    process::configure_hidden(&mut command);
+
+    let status = command
         .arg("-hide_banner")
         .arg("-loglevel")
         .arg("error")
@@ -75,7 +79,10 @@ fn generate_with_mpv(
     fs::create_dir_all(&temp_dir)
         .map_err(|error| format!("Unable to create temporary thumbnail directory: {error}"))?;
 
-    let status = Command::new(&binary)
+    let mut command = Command::new(&binary);
+    process::configure_hidden(&mut command);
+
+    let status = command
         .arg(video_path)
         .arg("--start=8")
         .arg("--frames=1")

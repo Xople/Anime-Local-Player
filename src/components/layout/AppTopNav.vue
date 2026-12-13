@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import type { Component } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useRoute } from 'vue-router';
@@ -9,9 +10,12 @@ import {
   PhMoon,
   PhPlayCircle,
   PhSun,
+  PhX,
 } from '@phosphor-icons/vue';
 
 import appIconUrl from '@/assets/images/app-icon.png';
+import PhoneSharing from './PhoneSharing.vue';
+import { useLibraryStore } from '@/stores/libraryStore';
 import { useThemeStore } from '@/stores/themeStore';
 
 interface NavItem {
@@ -23,7 +27,10 @@ interface NavItem {
 
 const route = useRoute();
 const themeStore = useThemeStore();
+const libraryStore = useLibraryStore();
 const { isDark, label } = storeToRefs(themeStore);
+const { importProgress, notification } = storeToRefs(libraryStore);
+const notificationTimer = ref<number>();
 
 const navItems: NavItem[] = [
   {
@@ -52,9 +59,34 @@ const navItems: NavItem[] = [
   },
 ];
 
+const importPercent = computed(() =>
+  importProgress.value.percent === null ? null : Math.round(importProgress.value.percent),
+);
+const importStyle = computed(() =>
+  importPercent.value === null ? undefined : { width: `${importPercent.value}%` },
+);
+
 function isActive(path: string): boolean {
-  return route.path === path;
+  return route.path === path || (path === '/library' && route.name === 'series');
 }
+
+watch(notification, (message) => {
+  if (notificationTimer.value !== undefined) {
+    window.clearTimeout(notificationTimer.value);
+  }
+
+  if (message) {
+    notificationTimer.value = window.setTimeout(() => {
+      libraryStore.dismissNotification();
+    }, 7000);
+  }
+});
+
+onBeforeUnmount(() => {
+  if (notificationTimer.value !== undefined) {
+    window.clearTimeout(notificationTimer.value);
+  }
+});
 </script>
 
 <template>
@@ -78,12 +110,34 @@ function isActive(path: string): boolean {
         </RouterLink>
       </nav>
 
+      <div v-if="importProgress.active" class="import-indicator" role="status" aria-live="polite">
+        <span>{{ importProgress.message }}</span>
+        <div class="import-progress-track">
+          <div
+            class="import-progress-fill"
+            :class="{ indeterminate: importPercent === null }"
+            :style="importStyle"
+          ></div>
+        </div>
+        <strong v-if="importPercent !== null">{{ importPercent }}%</strong>
+      </div>
+
+      <PhoneSharing />
       <button class="theme-toggle" type="button" :aria-label="label" @click="themeStore.toggleMode()">
         <component :is="isDark ? PhSun : PhMoon" :size="17" weight="light" aria-hidden="true" />
         <span>{{ label }}</span>
       </button>
     </div>
   </header>
+
+  <Transition name="notification">
+    <div v-if="notification" class="app-notification" role="status" aria-live="polite">
+      <span>{{ notification }}</span>
+      <button class="notification-close" type="button" aria-label="Dismiss notification" @click="libraryStore.dismissNotification()">
+        <PhX :size="15" weight="light" aria-hidden="true" />
+      </button>
+    </div>
+  </Transition>
 
   <nav class="app-bottom-nav" aria-label="Mobile navigation">
     <RouterLink

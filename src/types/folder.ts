@@ -1,3 +1,5 @@
+import type { VideoItem } from './video';
+
 export interface LibraryFolder {
   id: number;
   path: string;
@@ -6,4 +8,10 @@ export interface LibraryFolder {
   lastScannedAt: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface LibraryFolderSummary {
+  folder: LibraryFolder;
+  videoCount: number;
+  lastWatchedVideo: VideoItem | null;
 }

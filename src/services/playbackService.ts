@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 
-import type { PlaybackState, PlayOptions, PlayVideoResponse } from '@/types/playback';
+import type { PlaybackState, PlayOptions, PlayVideoResponse, SavedProgress } from '@/types/playback';
 import type { VideoItem } from '@/types/video';
 
 export async function playVideo(
@@ -22,8 +22,8 @@ export async function saveProgress(
   videoId: number,
   position: number,
   duration: number,
-): Promise<void> {
-  await invoke('save_progress', { videoId, position, duration });
+): Promise<SavedProgress> {
+  return await invoke<SavedProgress>('save_progress', { videoId, position, duration });
 }
 
 export async function getPlaybackState(sessionId: string): Promise<PlaybackState> {

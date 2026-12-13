@@ -13,6 +13,8 @@ pub struct AppSettings {
     pub finish_threshold_percent: f64,
     pub finish_remaining_seconds: f64,
     pub progress_save_interval_seconds: f64,
+    pub skip_filler: bool,
+    pub online_filler: bool,
 }
 
 impl Default for AppSettings {
@@ -23,7 +25,9 @@ impl Default for AppSettings {
             auto_resume: true,
             finish_threshold_percent: 90.0,
             finish_remaining_seconds: 120.0,
-            progress_save_interval_seconds: 900.0,
+            progress_save_interval_seconds: 15.0,
+            skip_filler: false,
+            online_filler: false,
         }
     }
 }
@@ -50,16 +54,19 @@ pub fn update_settings(app: AppHandle, settings: AppSettings) -> Result<(), Stri
         return Err("Finished remaining seconds must be at least 1.".to_string());
     }
 
-    if settings.progress_save_interval_seconds < 900.0 {
-        return Err("Progress save interval must be at least 900 seconds.".to_string());
+    if !(5.0..=60.0).contains(&settings.progress_save_interval_seconds) {
+        return Err("Progress save interval must be between 5 and 60 seconds.".to_string());
     }
 
-    let connection = db::connect(&app)?;
+    let mut connection = db::connect(&app)?;
+    let transaction = connection
+        .transaction()
+        .map_err(|error| error.to_string())?;
 
-    save_setting(&connection, "player_mode", &settings.player_mode)?;
-    save_setting(&connection, "custom_mpv_path", &settings.custom_mpv_path)?;
+    save_setting(&transaction, "player_mode", &settings.player_mode)?;
+    save_setting(&transaction, "custom_mpv_path", &settings.custom_mpv_path)?;
     save_setting(
-        &connection,
+        &transaction,
         "auto_resume",
         if settings.auto_resume {
             "true"
@@ -68,22 +75,32 @@ pub fn update_settings(app: AppHandle, settings: AppSettings) -> Result<(), Stri
         },
     )?;
     save_setting(
-        &connection,
+        &transaction,
         "finish_threshold_percent",
         &settings.finish_threshold_percent.to_string(),
     )?;
     save_setting(
-        &connection,
+        &transaction,
         "finish_remaining_seconds",
         &settings.finish_remaining_seconds.to_string(),
     )?;
     save_setting(
-        &connection,
+        &transaction,
         "progress_save_interval_seconds",
         &settings.progress_save_interval_seconds.to_string(),
     )?;
+    save_setting(
+        &transaction,
+        "skip_filler",
+        &settings.skip_filler.to_string(),
+    )?;
+    save_setting(
+        &transaction,
+        "online_filler",
+        &settings.online_filler.to_string(),
+    )?;
 
-    Ok(())
+    transaction.commit().map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -102,6 +119,10 @@ pub fn test_mpv(mpv_path: Option<String>) -> Result<String, String> {
 pub(crate) fn load_app_settings(connection: &Connection) -> Result<AppSettings, String> {
     let defaults = AppSettings::default();
     let player_mode = load_setting(connection, "player_mode", &defaults.player_mode)?;
+    let save_interval = parse_number_setting(
+        &load_setting(connection, "progress_save_interval_seconds", "15")?,
+        defaults.progress_save_interval_seconds,
+    );
 
     Ok(AppSettings {
         player_mode: if is_valid_player_mode(&player_mode) {
@@ -122,11 +143,16 @@ pub(crate) fn load_app_settings(connection: &Connection) -> Result<AppSettings, 
             &load_setting(connection, "finish_remaining_seconds", "120")?,
             defaults.finish_remaining_seconds,
         ),
-        progress_save_interval_seconds: parse_number_setting(
-            &load_setting(connection, "progress_save_interval_seconds", "900")?,
-            defaults.progress_save_interval_seconds,
-        )
-        .max(900.0),
+        progress_save_interval_seconds: if (5.0..=60.0).contains(&save_interval) {
+            save_interval
+        } else {
+            defaults.progress_save_interval_seconds
+        },
+        skip_filler: parse_bool_setting(&load_setting(connection, "skip_filler", "false")?, false),
+        online_filler: parse_bool_setting(
+            &load_setting(connection, "online_filler", "false")?,
+            false,
+        ),
     })
 }
 
@@ -172,4 +198,29 @@ fn parse_bool_setting(value: &str, fallback: bool) -> bool {
 
 fn parse_number_setting(value: &str, fallback: f64) -> f64 {
     value.trim().parse::<f64>().unwrap_or(fallback)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn legacy_checkpoint_interval_uses_the_new_default() {
+        let connection = Connection::open_in_memory().unwrap();
+        db::run_migrations(&connection).unwrap();
+        save_setting(&connection, "progress_save_interval_seconds", "900").unwrap();
+        assert_eq!(
+            load_app_settings(&connection)
+                .unwrap()
+                .progress_save_interval_seconds,
+            15.0
+        );
+        save_setting(&connection, "progress_save_interval_seconds", "25").unwrap();
+        assert_eq!(
+            load_app_settings(&connection)
+                .unwrap()
+                .progress_save_interval_seconds,
+            25.0
+        );
+    }
 }

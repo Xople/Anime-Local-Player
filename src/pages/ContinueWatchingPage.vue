@@ -14,7 +14,7 @@ const router = useRouter();
 const libraryStore = useLibraryStore();
 const playbackStore = usePlaybackStore();
 const settingsStore = useSettingsStore();
-const { continueWatching, videos, loading, error } = storeToRefs(libraryStore);
+const { continueWatching, videos, loading, error, importProgress } = storeToRefs(libraryStore);
 const { settings } = storeToRefs(settingsStore);
 const { error: playbackError } = storeToRefs(playbackStore);
 
@@ -33,7 +33,7 @@ onMounted(() => {
 
 async function playVideo(video: VideoItem) {
   try {
-    await playbackStore.startPlayback(video, settings.value, videos.value);
+    await playbackStore.startPlayback(video, settings.value);
   } catch {
     // Playback errors are exposed through playbackError for the page alert.
   }
@@ -71,6 +71,7 @@ function handleEmptyAction() {
         'Resume opens the same file from the last position.',
       ]"
       action-label="Import folder"
+      :disabled="loading || importProgress.active"
       @action="handleEmptyAction"
     />
 

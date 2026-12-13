@@ -28,3 +28,11 @@ export interface PlaybackState {
   paused: boolean | null;
   isRunning: boolean;
 }
+
+export interface SavedProgress {
+  lastPosition: number;
+  duration: number;
+  watchedPercent: number;
+  isFinished: boolean;
+  lastWatchedAt: string;
+}

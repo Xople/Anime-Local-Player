@@ -22,6 +22,9 @@ CREATE TABLE IF NOT EXISTS videos (
   extension TEXT NOT NULL,
   file_size INTEGER DEFAULT 0,
   thumbnail_path TEXT,
+  episode_number INTEGER,
+  is_filler INTEGER NOT NULL DEFAULT 0,
+  filler_type TEXT,
   is_missing INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -59,5 +62,7 @@ pub const DEFAULT_SETTINGS: &[(&str, &str)] = &[
     ("auto_resume", "true"),
     ("finish_threshold_percent", "90"),
     ("finish_remaining_seconds", "120"),
-    ("progress_save_interval_seconds", "900"),
+    ("progress_save_interval_seconds", "15"),
+    ("skip_filler", "false"),
+    ("online_filler", "false"),
 ];

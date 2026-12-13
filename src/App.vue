@@ -6,6 +6,9 @@ import NextEpisodeOverlay from './components/playback/NextEpisodeOverlay.vue';
 import NowPlayingBar from './components/playback/NowPlayingBar.vue';
 import { useLibraryStore } from './stores/libraryStore';
 
+import type { ImportProgressPayload } from './types/library';
+import type { SavedProgress } from './types/playback';
+
 let stopListening: (() => void) | undefined;
 
 onMounted(async () => {
@@ -17,9 +20,26 @@ onMounted(async () => {
     const { listen } = await import('@tauri-apps/api/event');
     const libraryStore = useLibraryStore();
 
-    stopListening = await listen('library-thumbnails-updated', () => {
-      void libraryStore.refreshLibrary();
+    stopListening = await listen('library-import-progress', ({ payload }) => {
+      libraryStore.setImportProgress(payload as ImportProgressPayload);
     });
+
+    const refresh = () => {
+      void libraryStore.refreshLibrary();
+    };
+    const stopThumbnailListening = await listen('library-thumbnails-updated', refresh);
+    const stopFillerListening = await listen('library-filler-updated', refresh);
+    const stopPhoneListening = await listen<{ videoId: number; progress: SavedProgress }>(
+      'phone-progress', ({ payload }) => libraryStore.applySavedProgress(payload.videoId, payload.progress),
+    );
+
+    const previousStop = stopListening;
+    stopListening = () => {
+      previousStop();
+      stopThumbnailListening();
+      stopFillerListening();
+      stopPhoneListening();
+    };
   } catch {
     // Thumbnail events are only available inside the Tauri desktop runtime.
   }

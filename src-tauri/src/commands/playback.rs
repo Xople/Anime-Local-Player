@@ -34,6 +34,16 @@ pub struct PlaybackState {
     pub is_running: bool,
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedProgress {
+    last_position: f64,
+    duration: f64,
+    watched_percent: f64,
+    is_finished: bool,
+    last_watched_at: String,
+}
+
 #[tauri::command]
 pub fn play_video(
     state: State<'_, PlaybackSessions>,
@@ -61,9 +71,9 @@ pub fn save_progress(
     video_id: i64,
     position: f64,
     duration: f64,
-) -> Result<(), String> {
-    if position < 0.0 || duration < 0.0 {
-        return Err("Progress values cannot be negative.".to_string());
+) -> Result<SavedProgress, String> {
+    if !position.is_finite() || !duration.is_finite() || position < 0.0 || duration <= 0.0 {
+        return Err("Progress requires a valid position and a positive duration.".to_string());
     }
 
     let connection = db::connect(&app)?;
@@ -91,7 +101,7 @@ pub fn save_progress(
     );
 
     connection
-        .execute(
+        .query_row(
             "
             INSERT INTO watch_progress (
               video_id,
@@ -103,7 +113,7 @@ pub fn save_progress(
               last_watched_at,
               updated_at
             )
-            VALUES (?1, ?2, ?3, ?4, ?5, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+            VALUES (?1, ?2, ?3, ?4, ?5, 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), CURRENT_TIMESTAMP)
             ON CONFLICT(video_id) DO UPDATE SET
               last_position = excluded.last_position,
               duration = excluded.duration,
@@ -113,8 +123,9 @@ pub fn save_progress(
                 WHEN watch_progress.play_count < 1 THEN 1
                 ELSE watch_progress.play_count
               END,
-              last_watched_at = CURRENT_TIMESTAMP,
+              last_watched_at = excluded.last_watched_at,
               updated_at = CURRENT_TIMESTAMP
+            RETURNING last_watched_at
             ",
             params![
                 video_id,
@@ -123,8 +134,16 @@ pub fn save_progress(
                 watched_percent,
                 if is_finished { 1 } else { 0 },
             ],
+            |row| {
+                Ok(SavedProgress {
+                    last_position: position,
+                    duration,
+                    watched_percent,
+                    is_finished,
+                    last_watched_at: row.get(0)?,
+                })
+            },
         )
-        .map(|_| ())
         .map_err(|error| format!("Unable to save watch progress: {error}"))
 }
 
@@ -207,5 +226,16 @@ fn should_mark_finished(
     let percent = (position / duration) * 100.0;
     let remaining = duration - position;
 
-    percent >= threshold_percent || remaining <= remaining_seconds
+    percent >= threshold_percent || (percent >= 50.0 && remaining <= remaining_seconds)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn short_video_is_not_finished_at_the_first_checkpoint() {
+        assert!(!should_mark_finished(15.0, 60.0, 90.0, 120.0));
+        assert!(should_mark_finished(56.0, 60.0, 90.0, 10.0));
+    }
 }

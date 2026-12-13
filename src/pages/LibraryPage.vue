@@ -3,103 +3,91 @@ import { computed, onMounted } from 'vue';
 import { storeToRefs } from 'pinia';
 import { PhArrowsClockwise, PhFolderPlus } from '@phosphor-icons/vue';
 
-import LibraryFilters from '@/components/library/LibraryFilters.vue';
-import LibraryHero from '@/components/library/LibraryHero.vue';
-import VideoList from '@/components/library/VideoList.vue';
+import EmptyState from '@/components/ui/EmptyState.vue';
+import SeriesCard from '@/components/library/SeriesCard.vue';
+import FolderSearch from '@/components/library/FolderSearch.vue';
+import SeriesSpotlight from '@/components/library/SeriesSpotlight.vue';
 import { useLibraryStore } from '@/stores/libraryStore';
 import { usePlaybackStore } from '@/stores/playbackStore';
 import { useSettingsStore } from '@/stores/settingsStore';
-import type { VideoItem } from '@/types/video';
+import { getSeriesNextAction, watchedTime, type SeriesEpisode } from '@/utils/series';
 
 const libraryStore = useLibraryStore();
 const playbackStore = usePlaybackStore();
 const settingsStore = useSettingsStore();
-const {
-  folders,
-  videos,
-  continueWatching,
-  filteredVideos,
-  loading,
-  error,
-  hasFolders,
-} = storeToRefs(libraryStore);
+const { folders, seriesCatalog, filteredSeries, loading, error, importProgress, searchQuery } = storeToRefs(libraryStore);
 const { settings } = storeToRefs(settingsStore);
-const { error: playbackError } = storeToRefs(playbackStore);
+const { error: playbackError, transitioning } = storeToRefs(playbackStore);
 
-const featuredVideo = computed<VideoItem | null>(
-  () => continueWatching.value[0] ?? videos.value[0] ?? null,
-);
+const featured = computed(() => seriesCatalog.value.reduce<(typeof seriesCatalog.value)[number] | null>(
+  (best, show) => !best || watchedTime(show.lastWatched?.video.lastWatchedAt ?? null) >
+    watchedTime(best.lastWatched?.video.lastWatchedAt ?? null) ? show : best,
+  null,
+));
+const featuredEpisode = computed(() => featured.value ? getSeriesNextAction(featured.value, settings.value.skipFiller) : null);
+const seriesCount = computed(() => seriesCatalog.value.filter((show) => !show.film).length);
+const filmCount = computed(() => seriesCatalog.value.length - seriesCount.value);
 
 onMounted(() => {
   void settingsStore.loadSettings();
   void libraryStore.loadLibrary();
 });
 
-async function playVideo(video: VideoItem) {
+async function play(episode: SeriesEpisode) {
   try {
-    await playbackStore.startPlayback(video, settings.value, videos.value);
+    await playbackStore.startPlayback(episode.video, settings.value, episode.video.lastPosition > 0);
   } catch {
-    // Playback errors are exposed through playbackError for the page alert.
+    // Playback errors are shown in the page alert.
   }
 }
 </script>
 
 <template>
-  <section class="page-view library-page">
+  <section class="page-view library-page catalog-page">
     <header class="page-header">
       <div>
         <h1>Library</h1>
-        <p class="page-subtitle">
-          {{ videos.length }} titles from {{ folders.length }} local folders
-        </p>
+        <p v-if="seriesCatalog.length" class="page-subtitle">{{ seriesCount }} series · {{ filmCount }} {{ filmCount === 1 ? 'film' : 'films' }}</p>
       </div>
-
-      <div class="page-actions">
-        <button
-          class="button secondary"
-          type="button"
-          :disabled="loading || !hasFolders"
-          @click="libraryStore.rescanAll()"
-        >
-          <PhArrowsClockwise :size="17" weight="light" aria-hidden="true" />
+      <div v-if="folders.length" class="page-actions">
+        <button class="button secondary" type="button" :disabled="loading || importProgress.active" @click="libraryStore.rescanAll()">
+          <PhArrowsClockwise :size="17" aria-hidden="true" />
           Rescan
         </button>
-        <button
-          class="button primary"
-          type="button"
-          :disabled="loading"
-          @click="libraryStore.importSelectedFolder()"
-        >
-          <PhFolderPlus :size="17" weight="light" aria-hidden="true" />
+        <button class="button primary" type="button" :disabled="loading || importProgress.active" @click="libraryStore.importSelectedFolder()">
+          <PhFolderPlus :size="17" aria-hidden="true" />
           Import Folder
         </button>
       </div>
     </header>
 
-    <p v-if="error" class="alert error">{{ error }}</p>
-    <p v-if="playbackError" class="alert error">{{ playbackError }}</p>
+    <p v-if="error" class="alert error" role="alert">{{ error }}</p>
+    <p v-if="playbackError" class="alert error" role="alert">{{ playbackError }}</p>
 
-    <LibraryHero
-      :video="featuredVideo"
+    <SeriesSpotlight
+      :series="featured"
+      :episode="featuredEpisode"
       :loading="loading"
-      :has-folders="hasFolders"
-      @play="playVideo"
+      :busy="importProgress.active || transitioning"
+      @play="play"
       @import-folder="libraryStore.importSelectedFolder()"
     />
 
-    <section class="library-browse" aria-label="Library browser">
-      <LibraryFilters placeholder="Search title" />
-
-      <VideoList
-        :videos="filteredVideos"
-        :loading="loading"
-        title="All videos"
-        empty-title="No videos match this view"
-        empty-description="Clear the search or choose another status to see the rest of your collection."
-        @play="playVideo"
-        @mark-finished="libraryStore.markVideoFinished($event.id)"
-        @reset-progress="libraryStore.resetVideoProgress($event.id)"
+    <section v-if="seriesCatalog.length" class="library-browse catalog-browse" aria-labelledby="catalog-title">
+      <div class="catalog-toolbar">
+        <h2 id="catalog-title">Your collection</h2>
+        <FolderSearch placeholder="Search series, films, or episodes" />
+      </div>
+      <EmptyState
+        v-if="!filteredSeries.length"
+        title="No matching titles"
+        :description="'No results for “' + searchQuery.trim() + '”.'"
+        action-label="Clear search"
+        @action="libraryStore.setSearchQuery('')"
       />
+      <div v-else class="series-grid">
+        <SeriesCard v-for="show in filteredSeries" :key="show.id" :series="show" />
+      </div>
     </section>
   </section>
 </template>

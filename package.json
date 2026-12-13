@@ -1,7 +1,7 @@
 {
   "name": "local-watch-library",
   "private": true,
-  "version": "0.2.1",
+  "version": "0.4.2",
   "type": "module",
   "description": "Local-first desktop watch library for local anime and film files.",
   "scripts": {

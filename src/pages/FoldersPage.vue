@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { storeToRefs } from 'pinia';
-import { PhArrowsClockwise, PhFolder, PhFolderPlus } from '@phosphor-icons/vue';
+import { PhArrowsClockwise, PhFolder, PhFolderPlus, PhLinkSimple } from '@phosphor-icons/vue';
 
 import EmptyGuide from '@/components/ui/EmptyGuide.vue';
 import LibraryFilters from '@/components/library/LibraryFilters.vue';
@@ -9,6 +9,7 @@ import VideoList from '@/components/library/VideoList.vue';
 import { useLibraryStore } from '@/stores/libraryStore';
 import { usePlaybackStore } from '@/stores/playbackStore';
 import { useSettingsStore } from '@/stores/settingsStore';
+import { groupByInitialLabel } from '@/utils/grouping';
 import type { VideoItem } from '@/types/video';
 
 const libraryStore = useLibraryStore();
@@ -17,25 +18,30 @@ const settingsStore = useSettingsStore();
 const {
   folders,
   videos,
+  libraryFolders,
   selectedFolderVideos,
-  selectedFolderSequence,
   selectedFolderId,
   selectedFolder,
   loading,
   error,
   hasFolders,
+  importProgress,
 } = storeToRefs(libraryStore);
 const { settings } = storeToRefs(settingsStore);
 const { error: playbackError } = storeToRefs(playbackStore);
 
-const folderCounts = computed(() => {
-  const counts = new Map<number, number>();
+const selectedLetter = ref('all');
 
-  for (const video of videos.value) {
-    counts.set(video.folderId, (counts.get(video.folderId) ?? 0) + 1);
-  }
+const groupedFolders = computed(() =>
+  groupByInitialLabel(libraryFolders.value, (summary) => summary.folder.name),
+);
 
-  return counts;
+const letterOptions = computed(() => groupedFolders.value.map((group) => group.label));
+
+const visibleGroups = computed(() => {
+  const group = groupedFolders.value.find((item) => item.label === selectedLetter.value);
+
+  return group ? [group] : groupedFolders.value;
 });
 
 onMounted(() => {
@@ -45,11 +51,7 @@ onMounted(() => {
 
 async function playVideo(video: VideoItem) {
   try {
-    await playbackStore.startPlayback(
-      video,
-      settings.value,
-      selectedFolderSequence.value,
-    );
+    await playbackStore.startPlayback(video, settings.value);
   } catch {
     // Playback errors are exposed through playbackError for the page alert.
   }
@@ -77,9 +79,19 @@ async function rescanActiveFolder() {
 
       <div class="page-actions">
         <button
+          v-if="selectedFolderId !== null"
           class="button secondary"
           type="button"
-          :disabled="loading || !hasFolders"
+          :disabled="loading || importProgress.active"
+          @click="libraryStore.relink(selectedFolderId)"
+        >
+          <PhLinkSimple :size="17" weight="light" aria-hidden="true" />
+          Relink Folder
+        </button>
+        <button
+          class="button secondary"
+          type="button"
+          :disabled="loading || importProgress.active || !hasFolders"
           @click="rescanActiveFolder()"
         >
           <PhArrowsClockwise :size="17" weight="light" aria-hidden="true" />
@@ -88,7 +100,7 @@ async function rescanActiveFolder() {
         <button
           class="button primary"
           type="button"
-          :disabled="loading"
+          :disabled="loading || importProgress.active"
           @click="libraryStore.importSelectedFolder()"
         >
           <PhFolderPlus :size="17" weight="light" aria-hidden="true" />
@@ -107,10 +119,10 @@ async function rescanActiveFolder() {
       :steps="[
         'Supported files are found recursively.',
         'Original video files are never moved or renamed.',
-        'A rescan reconnects files that were moved.',
+        'Relink a source to keep progress after moving its folder.',
       ]"
       action-label="Import folder"
-      :disabled="loading"
+      :disabled="loading || importProgress.active"
       @action="libraryStore.importSelectedFolder()"
     />
 
@@ -121,39 +133,73 @@ async function rescanActiveFolder() {
           <small>{{ folders.length }} connected</small>
         </div>
 
-        <ul class="folder-list">
-          <li>
-            <button
-              class="folder-source-button"
-              type="button"
-              :class="{ active: selectedFolderId === null }"
-              @click="libraryStore.setSelectedFolder(null)"
-            >
-              <PhFolder :size="19" weight="light" aria-hidden="true" />
-              <span class="folder-source-content">
-                <strong>All sources</strong>
-                <span>{{ videos.length }} titles across {{ folders.length }} folders</span>
-              </span>
-              <span class="folder-source-count">{{ videos.length }}</span>
-            </button>
-          </li>
+        <button
+          class="folder-source-button all-sources"
+          type="button"
+          :class="{ active: selectedFolderId === null }"
+          @click="libraryStore.setSelectedFolder(null)"
+        >
+          <PhFolder :size="19" weight="light" aria-hidden="true" />
+          <span class="folder-source-content">
+            <strong>All sources</strong>
+            <span>{{ videos.length }} titles across {{ folders.length }} folders</span>
+          </span>
+          <span class="folder-source-count">{{ videos.length }}</span>
+        </button>
 
-          <li v-for="folder in folders" :key="folder.id">
-            <button
-              class="folder-source-button"
-              type="button"
-              :class="{ active: selectedFolderId === folder.id }"
-              @click="libraryStore.setSelectedFolder(folder.id)"
-            >
-              <PhFolder :size="19" weight="light" aria-hidden="true" />
-              <span class="folder-source-content">
-                <strong>{{ folder.name }}</strong>
-                <span :title="folder.path">{{ folder.path }}</span>
-              </span>
-              <span class="folder-source-count">{{ folderCounts.get(folder.id) ?? 0 }}</span>
-            </button>
-          </li>
-        </ul>
+        <div
+          v-if="letterOptions.length > 1"
+          class="letter-filters"
+          role="group"
+          aria-label="Filter sources by letter"
+        >
+          <button
+            class="letter-chip"
+            type="button"
+            :class="{ active: selectedLetter === 'all' }"
+            :aria-pressed="selectedLetter === 'all'"
+            @click="selectedLetter = 'all'"
+          >
+            All
+          </button>
+          <button
+            v-for="letter in letterOptions"
+            :key="letter"
+            class="letter-chip"
+            type="button"
+            :class="{ active: selectedLetter === letter }"
+            :aria-pressed="selectedLetter === letter"
+            @click="selectedLetter = letter"
+          >
+            {{ letter }}
+          </button>
+        </div>
+
+        <div v-for="group in visibleGroups" :key="group.label" class="folder-group">
+          <div class="folder-group-label">
+            <span class="folder-group-letter">{{ group.label }}</span>
+            <span class="folder-group-rule" aria-hidden="true"></span>
+            <small>{{ group.items.length }}</small>
+          </div>
+
+          <ul class="folder-list">
+            <li v-for="summary in group.items" :key="summary.folder.id">
+              <button
+                class="folder-source-button"
+                type="button"
+                :class="{ active: selectedFolderId === summary.folder.id }"
+                @click="libraryStore.setSelectedFolder(summary.folder.id)"
+              >
+                <PhFolder :size="19" weight="light" aria-hidden="true" />
+                <span class="folder-source-content">
+                  <strong>{{ summary.folder.name }}</strong>
+                  <span :title="summary.folder.path">{{ summary.folder.path }}</span>
+                </span>
+                <span class="folder-source-count">{{ summary.videoCount }}</span>
+              </button>
+            </li>
+          </ul>
+        </div>
       </aside>
 
       <div class="folder-videos-panel">

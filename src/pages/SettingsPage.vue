@@ -155,14 +155,33 @@ onMounted(() => {
           </label>
 
           <label class="field compact">
-            <span class="field-label">Progress save interval</span>
+            <span class="field-label">Progress save interval (seconds)</span>
             <input
               v-model.number="settings.progressSaveIntervalSeconds"
               type="number"
-              min="900"
-              step="60"
+              min="5"
+              max="60"
+              step="1"
             />
           </label>
+        </div>
+      </section>
+
+      <section class="settings-row" aria-labelledby="episode-settings-title">
+        <div class="settings-label">
+          <h2 id="episode-settings-title">Episodes</h2>
+          <p>Choose how Local Watch labels episodes and builds the Up Next queue.</p>
+        </div>
+        <div class="settings-panel">
+          <label class="toggle-row">
+            <span>Skip known filler in Up Next</span>
+            <input v-model="settings.skipFiller" type="checkbox" />
+          </label>
+          <label class="toggle-row">
+            <span>Look up filler labels online</span>
+            <input v-model="settings.onlineFiller" type="checkbox" />
+          </label>
+          <p class="page-subtitle">When enabled, new imports and rescans can fetch labels from Anime Filler List in the background.</p>
         </div>
       </section>
     </form>
