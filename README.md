@@ -37,7 +37,7 @@ the background after import or rescan. The app leaves original media files on di
 ## Watch Party (preview)
 
 1. Open a film or series in **Library**, click **Watch Party** and select a video.
-2. Choose **Internet** for a temporary Cloudflare link or **Local** for a
+2. Choose **Internet · Railway** for a public invitation or **Local** for a
    private network. Create the room and share its QR code or link only with
    people you trust. Anyone with the link can join while the room is open.
 3. Guests open the link in a browser and tap **Gabung**, then **Nyalakan suara**
@@ -53,12 +53,15 @@ Each of up to four guests uses a separate connection and host upload bandwidth.
 WebRTC peers can learn each other's IP addresses. Some networks block direct
 connections. There is no TURN relay. Local invitations use HTTP on the chosen subnet.
 
-Internet mode uses [Cloudflare Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
-for testing and Cloudflare STUN for peer discovery. Temporary links depend on
-Cloudflare availability and rate limits. On Windows x64, the first online party
-downloads [cloudflared 2026.12.0](https://github.com/cloudflare/cloudflared/releases/tag/2026.12.0)
-from GitHub and checks its pinned SHA-256 before use. Other platforms need
-`cloudflared` on PATH. Hosting requires WebView support for video capture and
+Internet mode opens an outbound secure WebSocket to the Railway service after
+the player loads. The QR code appears once the server confirms the room.
+Guests exchange WebRTC connection details via HTTPS. Media, subtitles, and
+playback updates travel directly between peers. Cloudflare STUN is used for
+address discovery only. No tunnel, port forwarding, or connector download
+is required. Reconnecting hosts can restore the same link while the player
+remains open. End party disconnects viewers and closes the invitation.
+
+Hosting requires WebView support for video capture and
 WebRTC. Use FFmpeg for MKV, embedded text subtitles and compatibility mode.
 
 The installer and window now use Xish Play. The existing application identifier,
@@ -66,9 +69,12 @@ database and preference keys are retained for upgrades from Local Watch Library.
 
 ### Railway service
 
-The standalone Rust service in `server/` currently exposes only `GET /health`
-for deployment checks. It has no access to the desktop library. Watch Party
-still uses the local or Quick Tunnel connection described above.
+The Rust/Axum service in `server/` serves the guest page and relays WebRTC offers
+and answers. It has no desktop library access. The host sends a random private
+key in its first WebSocket message. Only the derived room ID is shared with
+guests. Treat the entire invitation URL as private. The service keeps room
+state in memory, so use one replica. Public room creation has no login.
+The service caps active rooms at 128 and expires unanswered offers after 30 s.
 
 Run `cargo run --locked --manifest-path server/Cargo.toml` to check it locally
 on port 8080 or set `PORT` to override the port. Railway builds from `/server`

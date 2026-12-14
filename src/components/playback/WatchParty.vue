@@ -23,6 +23,8 @@ const status = ref('');
 const error = ref('');
 const copied = ref(false);
 const ready = ref(false);
+const available = ref(false);
+const reconnecting = ref(false);
 const qr = computed(() => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(invite.value?.svg ?? ''));
 let controller: AbortController | undefined;
 let disconnect: (() => void) | undefined;
@@ -65,12 +67,14 @@ function stop() {
   player.value?.removeAttribute('src');
   player.value?.load();
   ready.value = false;
+  available.value = false;
+  reconnecting.value = false;
   invite.value = undefined;
   active.value = undefined;
   status.value = '';
   guests.value = [];
   copied.value = false;
-  void invoke('stop_party').catch(() => { error.value = 'Close the app to stop the tunnel.'; });
+  void invoke('stop_party').catch(() => { error.value = 'Close the app to end the party.'; });
 }
 
 function fail(message: string) {
@@ -85,7 +89,7 @@ async function start() {
   controller = new AbortController();
   const { signal } = controller;
   error.value = '';
-  status.value = network.value ? 'Starting local party…' : 'Starting Cloudflare Tunnel… The first launch downloads the connector.';
+  status.value = network.value ? 'Starting local party…' : 'Preparing online party…';
   lastPosition = -1;
   try {
     const room = await invoke<PartyInvite>('start_party', { videoId: item.id, ip: network.value || null });
@@ -109,7 +113,10 @@ async function start() {
     video.onloadeddata = () => {
       if (signal.aborted || ready.value) return;
       try {
-        disconnect = hostParty(room, video, item.title, names => { guests.value = names; }, fail);
+        disconnect = hostParty(room, video, item.title, names => { guests.value = names; }, fail, online => {
+          available.value = online;
+          reconnecting.value = !online;
+        });
         if (item.lastPosition > 0 && !item.isFinished && item.lastPosition < video.duration) {
           video.currentTime = item.lastPosition;
         }
@@ -163,14 +170,14 @@ onBeforeUnmount(stop);
       </label>
       <label>Connection
         <select class="party-network" v-model="network">
-          <option value="">Internet · Cloudflare Tunnel</option>
+          <option value="">Internet · Railway</option>
           <option v-for="net in networks" :key="net.ip" :value="net.ip">Local · {{ net.name }} ({{ net.ip }})</option>
         </select>
       </label>
       <label class="compat"><input type="checkbox" v-model="compatible" /> Compatibility mode · 720p</label>
       <p class="info">Anyone with the link can join. Direct connections can reveal your IP to guests. Share only with people you trust.</p>
       <p v-if="network" class="info">Guests must connect to the same private network. Invitations use local HTTP.</p>
-      <p v-else class="info">Uses a temporary Cloudflare Quick Tunnel. First use downloads cloudflared (56 MB). Video travels directly via WebRTC.</p>
+      <p v-else class="info">Railway connects guests to this PC. Video and audio travel directly via WebRTC. Keep the player open while watching.</p>
       <button type="button" class="button primary create-party" :disabled="!selected" @click="start">
         {{ network ? 'Create local party' : 'Create online party' }}
       </button>
@@ -185,15 +192,20 @@ onBeforeUnmount(stop);
               :src="invite.local + '/subtitles/' + active.id" />
           </video>
           <strong>{{ active.title }}</strong>
-          <p aria-live="polite">{{ guests.length ? guests.length + '/4 · ' + guests.join(', ') : 'Waiting for guests. Press play when everyone is ready.' }}</p>
-          <p v-if="!network && !guests.length" class="info">A new Cloudflare link may take a minute to become reachable.</p>
+          <p aria-live="polite">{{ guests.length ? guests.length + '/4 · ' + guests.join(', ') : available ? 'Waiting for guests. Press play when everyone is ready.' : '' }}</p>
+
         </div>
-        <aside>
+        <aside v-if="available">
+          <strong>{{ network ? 'Local invitation' : 'Online invitation' }}</strong>
           <img :src="qr" alt="Scan to join Watch Party" />
           <input class="party-link" aria-label="Invitation link" :value="invite.url" readonly @click="($event.target as HTMLInputElement).select()" />
           <button class="button primary" type="button" @click="copyLink">
             <PhCopy :size="17" /> {{ copied ? 'Copied' : 'Copy invite' }}
           </button>
+        </aside>
+        <aside v-else role="status">
+          <strong>{{ reconnecting ? 'Reconnecting…' : 'Connecting to Railway…' }}</strong>
+          <p class="info">{{ reconnecting ? 'Invitations are paused while we restore the room.' : 'Your invitation will appear here when the room is ready.' }}</p>
         </aside>
       </div>
       <button type="button" class="button danger end-party" @click="stop(); dialog?.close()">

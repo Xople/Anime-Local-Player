@@ -1,14 +1,15 @@
 // Only the media element is captured. No screen, microphone or camera access.
-export interface PartyInvite { url: string; svg: string; local: string }
+export interface PartyInvite { url: string; svg: string; local: string; secret: string | null }
 interface Offer { name: string; sdp: string }
 interface Viewer { peer: RTCPeerConnection; channel?: RTCDataChannel; name: string; expiry: number }
 
 export function hostParty(
-  { local, url }: PartyInvite,
+  { local, url, secret }: PartyInvite,
   player: HTMLVideoElement,
   title: string,
   onGuests: (guests: string[]) => void,
   onError: (reason: string) => void,
+  onAvailability: (available: boolean) => void,
 ) {
   const capture = player as HTMLVideoElement & { captureStream(): MediaStream };
   const media = capture.captureStream();
@@ -16,6 +17,9 @@ export function hostParty(
   const viewers = new Set<Viewer>();
   const signal = new AbortController();
   let pollTimer = 0;
+  let socket: WebSocket | undefined;
+  let attempts = 0;
+  let handshake = 0;
 
   function updateGuests() {
     onGuests([...viewers].filter(viewer => viewer.channel?.readyState === 'open').map(v => v.name));
@@ -37,14 +41,14 @@ export function hostParty(
     }
   }
 
-  async function reply(id: string, sdp: string) {
+  async function replyLocal(id: string, sdp: string) {
     const response = await fetch(local + '/answer/' + id, {
       method: 'POST', body: sdp, signal: signal.signal,
     });
     if (!response.ok) throw new Error('Invitation expired');
   }
 
-  async function connect(id: string, offer: Offer) {
+  async function connect(id: string, offer: Offer, reply: typeof replyLocal) {
     if (viewers.size >= 4) return reply(id, '');
     const peer = new RTCPeerConnection({ iceServers: url.startsWith('https:') ? [{ urls: 'stun:stun.cloudflare.com:3478' }] : [] });
     const viewer: Viewer = { peer, name: offer.name, expiry: window.setTimeout(() => remove(viewer), 25000) };
@@ -87,14 +91,55 @@ export function hostParty(
       if (!res.ok) throw new Error();
       const pending: [string, Offer] | null = await res.json();
       if (signal.signal.aborted) return;
-      if (pending) void connect(...pending).catch(() => {});
+      if (pending) void connect(...pending, replyLocal).catch(() => {});
       pollTimer = window.setTimeout(poll, pending ? 50 : 800);
     } catch {
-      if (!signal.signal.aborted) onError('The tunnel closed. Start another party to reconnect.');
+      if (!signal.signal.aborted) onError('The local connection closed. Start another party to reconnect.');
     }
   }
 
-  void poll();
+  function register(key: string) {
+    const address = new URL(url);
+    const ws = new WebSocket('wss://' + address.host + '/host');
+    socket = ws;
+    let registered = false;
+    handshake = window.setTimeout(() => ws.close(), 20000);
+    ws.onopen = () => {
+      if (!signal.signal.aborted) ws.send(key);
+    };
+    ws.onmessage = event => {
+      if (signal.signal.aborted || socket !== ws) return;
+      const data = JSON.parse(event.data);
+      if (!registered) {
+        if (address.pathname !== '/' + data.room + '/join') return ws.close();
+        clearTimeout(handshake);
+        registered = true;
+        attempts = 0;
+        onAvailability(true);
+        return;
+      }
+      void connect(data.id, data.offer, async (id, sdp) => {
+        if (ws.readyState !== WebSocket.OPEN) throw new Error('Room disconnected');
+        ws.send(JSON.stringify({ id, sdp }));
+      }).catch(() => {});
+    };
+    ws.onclose = () => {
+      clearTimeout(handshake);
+      if (signal.signal.aborted) return;
+      onAvailability(false);
+      if (++attempts > 7) {
+        onError('Cannot reach Railway. Check your connection or create a local party.');
+        return;
+      }
+      pollTimer = window.setTimeout(() => register(key), Math.min(1000 * 2 ** (attempts - 1), 12000));
+    };
+  }
+
+  if (secret) register(secret);
+  else {
+    onAvailability(true);
+    void poll();
+  }
   const timer = window.setInterval(sync, 500);
   const track = player.querySelector('track')?.track;
   track?.addEventListener('cuechange', sync);
@@ -103,6 +148,8 @@ export function hostParty(
   return () => {
     signal.abort();
     clearTimeout(pollTimer);
+    clearTimeout(handshake);
+    socket?.close();
     clearInterval(timer);
     for (const event of events) player.removeEventListener(event, sync);
     track?.removeEventListener('cuechange', sync);

@@ -73,6 +73,8 @@ el('join').onsubmit = async event => {
       body:JSON.stringify({sdp:connection.localDescription.sdp, name:el('name').value.trim() || 'Tamu'})});
     if (peer !== connection) return;
     if (res.status === 409) return leave('Ruang penuh atau host belum siap.');
+    if (res.status === 410) return leave('Ruang sudah ditutup. Minta undangan baru dari host.');
+    if (res.status === 429 || res.status === 503) return leave('Host sedang sibuk. Coba gabung lagi sebentar lagi.');
     if (!res.ok) throw new Error();
     await connection.setRemoteDescription({type:'answer',sdp:await res.text()});
   } catch {
