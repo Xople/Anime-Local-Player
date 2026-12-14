@@ -64,6 +64,16 @@ WebRTC. Use FFmpeg for MKV, embedded text subtitles and compatibility mode.
 The installer and window now use Xish Play. The existing application identifier,
 database and preference keys are retained for upgrades from Local Watch Library.
 
+### Railway service
+
+The standalone Rust service in `server/` currently exposes only `GET /health`
+for deployment checks. It has no access to the desktop library. Watch Party
+still uses the local or Quick Tunnel connection described above.
+
+Run `cargo run --locked --manifest-path server/Cargo.toml` to check it locally
+on port 8080 or set `PORT` to override the port. Railway builds from `/server`
+on `main` with the watch path `/server/**` and health check path `/health`.
+
 ## Watch on phone
 
 1. Connect the PC and phone to the same private IPv4 network. The PC can use Ethernet.
