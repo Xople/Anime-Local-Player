@@ -54,3 +54,18 @@ html.watching-full, html.watching-full body { overflow: hidden; }
 #screen.expanded video[controls] ~ #cue {
   bottom: max(64px, calc(50% - 24vw), calc(48px + env(safe-area-inset-bottom)));
 }
+
+
+.screen-hint {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+  max-width: min(360px, 100% - 136px);
+  background: #101013da;
+  color: white;
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-size: 13px;
+  pointer-events: none;
+}
+.screen-hint:empty { display: none; }
