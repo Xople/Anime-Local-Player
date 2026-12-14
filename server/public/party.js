@@ -2,7 +2,32 @@
 const el = id => document.getElementById(id);
 const video = document.querySelector('video');
 let peer, timer, caption = '';
+let nativeTrack, nativeCue;
+
+function showCaption() {
+  const enabled = el('cc').getAttribute('aria-pressed') === 'true';
+  const text = enabled ? caption : '';
+  el('cue').textContent = text;
+  // A system gesture can still take just the video into a native player.
+  // Its clock is the incoming stream's clock, not the host's file position.
+  if (!playerScreen.nativeVideo || !text) {
+    if (nativeCue) nativeTrack.removeCue(nativeCue);
+    nativeCue = null;
+    if (nativeTrack) nativeTrack.mode = 'disabled';
+    return;
+  }
+  if (!window.VTTCue || !video.addTextTrack) return;
+  nativeTrack ??= video.addTextTrack('captions', 'Subtitle', 'und');
+  nativeTrack.mode = 'showing';
+  if (nativeCue?.text === text) return;
+  if (nativeCue) nativeTrack.removeCue(nativeCue);
+  nativeCue = new VTTCue(0, Number.MAX_SAFE_INTEGER, text);
+  nativeTrack.addCue(nativeCue);
+}
+video.addEventListener('screenmode', showCaption);
+
 function leave(message) {
+  playerScreen.exit();
   clearTimeout(timer);
   const old = peer;
   peer = null;
@@ -11,7 +36,8 @@ function leave(message) {
   video.muted = true;
   el('audio').textContent = 'Nyalakan suara';
   el('title').textContent = 'Menunggu host';
-  el('cue').textContent = caption = '';
+  caption = '';
+  showCaption();
   el('status').textContent = message;
   el('enter').disabled = false;
   el('join').hidden = false;
@@ -24,7 +50,7 @@ function render(state) {
   const clock = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
   el('status').textContent = clock + ' · ' + (state.paused ? 'Dijeda host' : 'Sedang diputar');
   caption = state.cue;
-  el('cue').textContent = el('cc').ariaPressed === 'true' ? caption : '';
+  showCaption();
 }
 
 el('join').onsubmit = async event => {
@@ -88,14 +114,9 @@ el('audio').onclick = () => {
   video.play().catch(() => {});
 };
 el('cc').onclick = () => {
-  const active = el('cc').ariaPressed !== 'true';
-  el('cc').ariaPressed = String(active);
+  const active = el('cc').getAttribute('aria-pressed') !== 'true';
+  el('cc').setAttribute('aria-pressed', String(active));
   el('cc').textContent = active ? 'Subtitle aktif' : 'Subtitle mati';
-  el('cue').textContent = active ? caption : '';
+  showCaption();
 };
-el('full').onclick = () => {
-  if (el('screen').requestFullscreen) el('screen').requestFullscreen().catch(() => {});
-  else video.webkitEnterFullscreen?.();
-};
-el('shrink').onclick = () => document.exitFullscreen();
 window.addEventListener('pagehide', () => leave(''));

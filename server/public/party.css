@@ -19,13 +19,7 @@ button { cursor: pointer; font-size: 14px; font-weight: 650; }
 button:active { transform: scale(.98); }
 #enter { background: #f8f8fa; color: #111116; font-size: 16px; }
 #enter:disabled { opacity: .55; }
-#screen { position: relative; display: grid; background: black; border-radius: 10px; overflow: hidden; align-items: center; }
-video { width: 100%; max-height: 68dvh; aspect-ratio: 16/9; }
-#screen:fullscreen video { height: 100dvh; max-height: none; }
-#shrink { display: none; position: absolute; right: 12px; top: 12px; background: #101013aa; }
-#screen:fullscreen #shrink { display: block; }
-#cue { position: absolute; bottom: 7%; justify-self: center; white-space: pre-line; max-width: 95%; padding: 1px 6px; text-align: center; background: #000b; font-size: clamp(14px,3.3vw,32px); font-weight: 600; }
-#cue:empty { display: none; }
+video { display: block; width: 100%; max-height: 68dvh; aspect-ratio: 16/9; }
 h2 { font-size: 19px; margin: 14px 0; overflow-wrap: anywhere; }
 #cc[aria-pressed=true] { color: #ffafb9; }
 #leave { margin-left: auto; }

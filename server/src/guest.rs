@@ -30,8 +30,30 @@ pub fn room_id(secret: &str) -> String {
 
 pub const PAGE: &str = include_str!("../public/party.html");
 
-pub fn assets<S: Clone + Send + Sync + 'static>() -> Router<S> {
+pub fn fullscreen_assets<S: Clone + Send + Sync + 'static>() -> Router<S> {
     Router::new()
+        .route(
+            "/fullscreen.js",
+            get(async || {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                    include_str!("../public/fullscreen.js"),
+                )
+            }),
+        )
+        .route(
+            "/fullscreen.css",
+            get(async || {
+                (
+                    [(header::CONTENT_TYPE, "text/css")],
+                    include_str!("../public/fullscreen.css"),
+                )
+            }),
+        )
+}
+
+pub fn assets<S: Clone + Send + Sync + 'static>() -> Router<S> {
+    fullscreen_assets()
         .route(
             "/mark.png",
             get(async || {
