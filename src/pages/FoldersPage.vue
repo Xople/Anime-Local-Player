@@ -151,7 +151,7 @@ async function rescanActiveFolder() {
     <EmptyGuide
       v-if="!loading && !hasFolders"
       title="No local sources connected"
-      description="Choose a folder of anime or films. Local Watch scans it and keeps its records in local app data."
+      description="Choose a folder of movies, TV shows, or personal videos. Xish Play scans it and keeps its records in local app data."
       :steps="[
         'Supported files are found recursively.',
         'Original video files are never moved or renamed.',

@@ -30,7 +30,11 @@ impl Conversion {
     }
 }
 
-async fn resolve(library: &Library, id: i64, frame: bool) -> Result<PathBuf, StatusCode> {
+pub(super) async fn resolve(
+    library: &Library,
+    id: i64,
+    frame: bool,
+) -> Result<PathBuf, StatusCode> {
     if !library.ids.contains(&id) {
         return Err(StatusCode::NOT_FOUND);
     }

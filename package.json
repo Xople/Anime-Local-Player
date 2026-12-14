@@ -1,9 +1,9 @@
 {
   "name": "local-watch-library",
   "private": true,
-  "version": "0.4.3",
+  "version": "0.5.0",
   "type": "module",
-  "description": "Local-first desktop watch library for local anime and film files.",
+  "description": "Xish Play desktop player for movies, series, and personal videos.",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "vue-tsc --noEmit && vite build",

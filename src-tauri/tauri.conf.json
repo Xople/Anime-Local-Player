@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "Local Watch Library",
-  "version": "0.4.3",
+  "productName": "Xish Play",
+  "version": "0.5.0",
   "identifier": "com.localwatch.library",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Local Watch Library",
+        "title": "Xish Play",
         "width": 1200,
         "height": 800,
         "minWidth": 960,

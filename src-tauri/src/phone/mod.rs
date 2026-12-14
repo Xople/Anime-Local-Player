@@ -1,4 +1,5 @@
 mod media;
+pub mod party;
 
 use std::collections::{HashMap, HashSet};
 use std::net::{IpAddr, Ipv4Addr};
@@ -178,6 +179,7 @@ pub async fn start_phone(
                 )
             }),
         )
+        .route("/mark.png", get(mark))
         .route("/library", get(catalog))
         .route("/video/{id}", get(media::video))
         .route("/download/{id}", get(media::download))
@@ -192,7 +194,7 @@ pub async fn start_phone(
         .nest(&format!("/{token}"), routes)
         .layer(middleware::from_fn_with_state(host, local_headers));
     let (stop, shutdown) = oneshot::channel();
-    let server = tokio::spawn(serve(listener, network, router, shutdown));
+    let server = tokio::spawn(serve(listener, Some(network), router, shutdown));
     *session = Some(Session {
         invitation: invitation.clone(),
         stop,
@@ -213,7 +215,7 @@ pub async fn stop_phone(state: tauri::State<'_, Sharing>) -> Result<(), String> 
 
 async fn serve(
     listener: TcpListener,
-    network: Network,
+    network: Option<Network>,
     router: Router,
     mut shutdown: oneshot::Receiver<()>,
 ) {
@@ -231,7 +233,8 @@ async fn serve(
                     tokio::time::sleep(Duration::from_millis(250)).await;
                     continue;
                 };
-                if !network.includes(peer.ip()) || connections.len() >= 48 {
+                let allowed = network.as_ref().map_or_else(|| peer.ip().is_loopback(), |net| net.includes(peer.ip()));
+                if !allowed || connections.len() >= 48 {
                     continue;
                 }
                 let service = TowerToHyperService::new(router.clone());
@@ -271,6 +274,13 @@ async fn local_headers(State(host): State<String>, request: Request, next: Next)
     headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(
         "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'"));
     response
+}
+
+async fn mark() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "image/png")],
+        include_bytes!("../../icons/128x128.png").as_slice(),
+    )
 }
 
 async fn catalog(State(library): State<Arc<Library>>) -> Result<Json<Value>, StatusCode> {

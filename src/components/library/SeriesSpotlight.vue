@@ -41,7 +41,7 @@ const emit = defineEmits<{
     </div>
     <div class="library-hero-content" v-else>
       <h2>{{ loading ? 'Loading your library' : 'Your local cinema' }}</h2>
-      <p v-if="!loading" class="library-hero-summary">Import a folder to browse your anime and films and pick up where you paused.</p>
+      <p v-if="!loading" class="library-hero-summary">Import a folder to browse movies, TV shows, and personal videos and pick up where you paused.</p>
       <div v-if="!loading" class="library-hero-actions">
         <button class="button cinema-action" type="button" :disabled="busy" @click="emit('importFolder')">
           <PhFolderPlus :size="18" aria-hidden="true" />

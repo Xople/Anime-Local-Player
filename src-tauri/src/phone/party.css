@@ -1,0 +1,33 @@
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: #0c0c10; color: #fafafa; font: 16px/1.5 system-ui, sans-serif; color-scheme: dark; }
+main { margin: auto; width: min(100%, 1100px); padding: 0 18px 32px; }
+header, #actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+header { padding: 16px 0; margin-bottom: 24px; border-bottom: 1px solid #27272e; }
+header img { width: 36px; border-radius: 9px; }
+strong { font-size: 22px; letter-spacing: -1px; }
+strong span { color: #ff455c; }
+header small { margin-left: auto; }
+form { margin: 10vh auto 0; max-width: 370px; display: grid; gap: 18px; }
+h1, h2, p { margin: 0; }
+h1 { letter-spacing: -.04em; line-height: 1.12; font-size: clamp(30px,7vw,42px); }
+p, small { color: #bdbdc7; }
+label { font-size: 14px; font-weight: 600; }
+input, button { border-radius: 9px; font: inherit; padding: 12px 15px; background: #24242b; border: 0; color: inherit; }
+input { margin-top: 8px; width: 100%; font-size: 16px; font-weight: 400; }
+button { cursor: pointer; font-size: 14px; font-weight: 650; }
+button:active { transform: scale(.98); }
+#enter { background: #f8f8fa; color: #111116; font-size: 16px; }
+#enter:disabled { opacity: .55; }
+#screen { position: relative; display: grid; background: black; border-radius: 10px; overflow: hidden; align-items: center; }
+video { width: 100%; max-height: 68dvh; aspect-ratio: 16/9; }
+#screen:fullscreen video { height: 100dvh; max-height: none; }
+#shrink { display: none; position: absolute; right: 12px; top: 12px; background: #101013aa; }
+#screen:fullscreen #shrink { display: block; }
+#cue { position: absolute; bottom: 7%; justify-self: center; white-space: pre-line; max-width: 95%; padding: 1px 6px; text-align: center; background: #000b; font-size: clamp(14px,3.3vw,32px); font-weight: 600; }
+#cue:empty { display: none; }
+h2 { font-size: 19px; margin: 14px 0; overflow-wrap: anywhere; }
+#cc[aria-pressed=true] { color: #ffafb9; }
+#leave { margin-left: auto; }
+#status { margin: 18px auto; text-align: center; font-size: 14px; }
+@media (max-width: 600px) { #actions button { flex: 1 0 40%; } }

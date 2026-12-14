@@ -1,5 +1,5 @@
 const TAURI_UNAVAILABLE_MESSAGE =
-  'Desktop services are unavailable in this browser preview. Open Local Watch through Tauri to import folders and play local videos.';
+  'Desktop services are unavailable in this browser preview. Open Xish Play through Tauri to import folders and play local videos.';
 
 export function getErrorMessage(error: unknown, fallback: string): string {
   const message = extractMessage(error);

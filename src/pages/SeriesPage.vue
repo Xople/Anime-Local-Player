@@ -5,6 +5,7 @@ import { useRoute } from 'vue-router';
 import { PhArrowLeft, PhArrowCounterClockwise, PhCheck, PhFolderOpen, PhPlay } from '@phosphor-icons/vue';
 
 import SeriesArtwork from '@/components/library/SeriesArtwork.vue';
+import WatchParty from '@/components/playback/WatchParty.vue';
 import EmptyState from '@/components/ui/EmptyState.vue';
 import { useLibraryStore } from '@/stores/libraryStore';
 import { usePlaybackStore } from '@/stores/playbackStore';
@@ -33,7 +34,7 @@ const episodes = computed(() => show.value?.episodes.filter((item) => {
   if (selectedSeason.value === 'specials') return item.special;
   return !item.special && item.season === selectedSeason.value;
 }) ?? []);
-const availableCount = computed(() => show.value?.episodes.filter(({ video }) => !video.isMissing).length ?? 0);
+const available = computed(() => show.value?.episodes.map(({video}) => video).filter(video => !video.isMissing) ?? []);
 
 watch(() => route.params.seriesId, () => { selectedSeason.value = 'all'; });
 
@@ -75,7 +76,7 @@ async function play(episode: SeriesEpisode, resume = episode.video.lastPosition 
           <h1>{{ show.title }}</h1>
           <p class="series-detail-count">
             <template v-if="show.film">Film<template v-if="primary?.video.duration"> · {{ formatDuration(primary.video.duration) }}</template></template>
-            <template v-else>{{ seasons.length || 1 }} season{{ seasons.length > 1 ? 's' : '' }} · {{ availableCount }} available · {{ show.finishedCount }} watched</template>
+            <template v-else>{{ seasons.length || 1 }} season{{ seasons.length > 1 ? 's' : '' }} · {{ available.length }} available · {{ show.finishedCount }} watched</template>
           </p>
           <p v-if="!primary" class="series-unavailable">The files for this title are currently unavailable.</p>
           <div class="series-detail-actions">
@@ -93,6 +94,8 @@ async function play(episode: SeriesEpisode, resume = episode.video.lastPosition 
               <PhArrowCounterClockwise :size="17" aria-hidden="true" />
               Start over
             </button>
+            <WatchParty v-if="available.length" :key="show.id" :videos="available"
+              :initial="primary?.video.id ?? available[0].id" />
             <RouterLink class="button secondary" to="/folders" @click="libraryStore.setSelectedFolder(show.folder.id)">
               <PhFolderOpen :size="17" aria-hidden="true" />
               Source folder

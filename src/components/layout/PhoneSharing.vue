@@ -100,7 +100,7 @@ async function stop() {
       <p>Connect your phone to the same network as this PC and scan with the camera.</p>
       <img class="phone-qr" :src="qr" alt="QR code to open your shared library on this network" />
       <p class="phone-link">{{ active.url }}</p>
-      <p>Keep LocalWatch open. You can close this dialog while watching.</p>
+      <p>Keep Xish Play open. You can close this dialog while watching.</p>
       <button type="button" class="button danger" :disabled="busy" @click="stop">
         <PhStopCircle :size="19" aria-hidden="true" /> Stop sharing
       </button>

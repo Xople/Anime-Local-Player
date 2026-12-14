@@ -170,7 +170,7 @@ onMounted(() => {
       <section class="settings-row" aria-labelledby="episode-settings-title">
         <div class="settings-label">
           <h2 id="episode-settings-title">Episodes</h2>
-          <p>Choose how Local Watch labels episodes and builds the Up Next queue.</p>
+          <p>Choose how Xish Play labels episodes and builds the Up Next queue.</p>
         </div>
         <div class="settings-panel">
           <label class="toggle-row">

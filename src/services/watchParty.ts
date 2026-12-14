@@ -1,0 +1,112 @@
+// Only the media element is captured. No screen, microphone or camera access.
+export interface PartyInvite { url: string; svg: string; local: string }
+interface Offer { name: string; sdp: string }
+interface Viewer { peer: RTCPeerConnection; channel?: RTCDataChannel; name: string; expiry: number }
+
+export function hostParty(
+  { local, url }: PartyInvite,
+  player: HTMLVideoElement,
+  title: string,
+  onGuests: (guests: string[]) => void,
+  onError: (reason: string) => void,
+) {
+  const capture = player as HTMLVideoElement & { captureStream(): MediaStream };
+  const media = capture.captureStream();
+  if (!media.getVideoTracks().length) throw new Error('Unable to capture video. Try compatibility mode.');
+  const viewers = new Set<Viewer>();
+  const signal = new AbortController();
+  let pollTimer = 0;
+
+  function updateGuests() {
+    onGuests([...viewers].filter(viewer => viewer.channel?.readyState === 'open').map(v => v.name));
+  }
+
+  function remove(viewer: Viewer) {
+    if (!viewers.delete(viewer)) return;
+    clearTimeout(viewer.expiry);
+    viewer.peer.close();
+    updateGuests();
+  }
+
+  function sync() {
+    const cues = player.querySelector('track')?.track.activeCues;
+    const cue = cues ? Array.from(cues, c => (c as VTTCue).getCueAsHTML().textContent).join('\n') : '';
+    const state = JSON.stringify({ title, time: player.currentTime, paused: player.paused, cue });
+    for (const {channel} of viewers) {
+      if (channel?.readyState === 'open' && channel.bufferedAmount < 16384) channel.send(state);
+    }
+  }
+
+  async function reply(id: string, sdp: string) {
+    const response = await fetch(local + '/answer/' + id, {
+      method: 'POST', body: sdp, signal: signal.signal,
+    });
+    if (!response.ok) throw new Error('Invitation expired');
+  }
+
+  async function connect(id: string, offer: Offer) {
+    if (viewers.size >= 4) return reply(id, '');
+    const peer = new RTCPeerConnection({ iceServers: url.startsWith('https:') ? [{ urls: 'stun:stun.cloudflare.com:3478' }] : [] });
+    const viewer: Viewer = { peer, name: offer.name, expiry: window.setTimeout(() => remove(viewer), 25000) };
+    viewers.add(viewer);
+    peer.onconnectionstatechange = () => {
+      if (peer.connectionState === 'failed' || peer.connectionState === 'closed') remove(viewer);
+    };
+    peer.ondatachannel = ({ channel }) => {
+      if (viewer.channel || channel.label !== 'sync') return channel.close();
+      viewer.channel = channel;
+      channel.onclose = () => remove(viewer);
+      const connected = () => {
+        clearTimeout(viewer.expiry);
+        updateGuests();
+        sync();
+      };
+      if (channel.readyState === 'open') connected();
+      else channel.onopen = connected;
+    };
+    try {
+      await peer.setRemoteDescription({type: 'offer', sdp: offer.sdp});
+      for (const track of media.getTracks()) peer.addTrack(track, media);
+      await peer.setLocalDescription(await peer.createAnswer());
+      if (peer.iceGatheringState !== 'complete') await new Promise<void>(resolve => {
+        peer.onicegatheringstatechange = () => {
+          if (peer.iceGatheringState === 'complete') resolve();
+        };
+        setTimeout(resolve, 4500);
+      });
+      if (viewers.has(viewer)) await reply(id, peer.localDescription!.sdp);
+    } catch {
+      remove(viewer);
+      await reply(id, '').catch(() => {});
+    }
+  }
+
+  async function poll() {
+    try {
+      const res = await fetch(local + '/next', { signal: signal.signal });
+      if (!res.ok) throw new Error();
+      const pending: [string, Offer] | null = await res.json();
+      if (signal.signal.aborted) return;
+      if (pending) void connect(...pending).catch(() => {});
+      pollTimer = window.setTimeout(poll, pending ? 50 : 800);
+    } catch {
+      if (!signal.signal.aborted) onError('The tunnel closed. Start another party to reconnect.');
+    }
+  }
+
+  void poll();
+  const timer = window.setInterval(sync, 500);
+  const track = player.querySelector('track')?.track;
+  track?.addEventListener('cuechange', sync);
+  const events = ['play', 'pause', 'seeked', 'ended'];
+  for (const event of events) player.addEventListener(event, sync);
+  return () => {
+    signal.abort();
+    clearTimeout(pollTimer);
+    clearInterval(timer);
+    for (const event of events) player.removeEventListener(event, sync);
+    track?.removeEventListener('cuechange', sync);
+    for (const viewer of viewers) remove(viewer);
+    for (const track of media.getTracks()) track.stop();
+  };
+}

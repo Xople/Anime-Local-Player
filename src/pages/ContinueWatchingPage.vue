@@ -64,7 +64,7 @@ function handleEmptyAction() {
     <EmptyGuide
       v-if="!loading && continueWatching.length === 0 && videos.length === 0"
       title="Nothing to continue"
-      description="Import a folder, open a title, and Local Watch will keep its playback position."
+      description="Import a folder, open a title, and Xish Play will keep its playback position."
       :steps="[
         'mpv reports its position every five seconds.',
         'Progress is saved in local app data.',

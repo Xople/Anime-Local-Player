@@ -1,20 +1,20 @@
-# Local Watch Library
+# Xish Play
 
-Local-first desktop watch library for anime and film files stored on your
+Local-first desktop watch library for movies, series, and personal videos stored on your
 computer. The app uses Tauri v2, Vue 3, TypeScript, Pinia, SQLite, Rust
 commands, and external player playback.
 
 Playback and watch history use local files. The optional filler lookup runs in
 the background after import or rescan. The app leaves original media files on disk.
 
-## MVP Features
+## Features
 
 - Import a local folder with a native folder picker.
 - Recursively scan `.mp4`, `.mkv`, `.avi`, `.mov`, `.webm`, `.m4v`, `.flv`, and
   `.wmv` files.
 - Store folders, videos, settings, watch progress, and generated thumbnails in
   local SQLite app data.
-- Browse anime and films in a light or dark catalog with a featured title,
+- Browse movies, series, and personal videos in a light or dark catalog with a featured title,
   searchable series, and season-by-season episode lists. Add a `poster.jpg`,
   `poster.jpeg`, `poster.png`, or `poster.webp` next to a series' season folders
   to use it as local artwork.
@@ -34,11 +34,41 @@ the background after import or rescan. The app leaves original media files on di
   relocated collection. Pick the folder with the same files and relative
   subfolders to preserve their watch progress.
 
+## Watch Party (preview)
+
+1. Open a film or series in **Library**, click **Watch Party** and select a video.
+2. Choose **Internet** for a temporary Cloudflare link or **Local** for a
+   private network. Create the room and share its QR code or link only with
+   people you trust. Anyone with the link can join while the room is open.
+3. Guests open the link in a browser and tap **Gabung**, then **Nyalakan suara**
+   for sound. Wait for their names to appear before pressing play.
+4. The desktop host controls pause, play and seeking. **End party** closes
+   the room. Start another room to share another file.
+
+The Rust backend uses Axum and Tokio. The guest listener serves the invitation
+and exchanges WebRTC connection details. Only the desktop player gets a separate
+loopback URL for the selected video. Guests receive the live player feed with
+some network delay. The room does not expose library, download or history APIs.
+Each of up to four guests uses a separate connection and host upload bandwidth.
+WebRTC peers can learn each other's IP addresses. Some networks block direct
+connections. There is no TURN relay. Local invitations use HTTP on the chosen subnet.
+
+Internet mode uses [Cloudflare Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
+for testing and Cloudflare STUN for peer discovery. Temporary links depend on
+Cloudflare availability and rate limits. On Windows x64, the first online party
+downloads [cloudflared 2026.12.0](https://github.com/cloudflare/cloudflared/releases/tag/2026.12.0)
+from GitHub and checks its pinned SHA-256 before use. Other platforms need
+`cloudflared` on PATH. Hosting requires WebView support for video capture and
+WebRTC. Use FFmpeg for MKV, embedded text subtitles and compatibility mode.
+
+The installer and window now use Xish Play. The existing application identifier,
+database and preference keys are retained for upgrades from Local Watch Library.
+
 ## Watch on phone
 
 1. Connect the PC and phone to the same private IPv4 network. The PC can use Ethernet.
 2. Open **Watch on phone**, choose the network, and select **Start sharing**.
-   If Windows asks, allow Local Watch Library on your private network.
+   If Windows asks, allow Xish Play on your private network.
 3. Scan the QR with the phone camera. Keep the desktop app running while you watch.
    Use **Stop sharing** in the same dialog to close the session and invalidate the link.
 
@@ -60,7 +90,7 @@ prefers full dialogue and Indonesian tracks. Otherwise it tries the first
 subtitle stream. Tap **Subtitle aktif** to turn subtitles off for the session.
 Image-based subtitles and separate subtitle files are unsupported.
 
-## Requirements
+## Build requirements
 
 - Node.js and npm
 - Rust toolchain with Cargo
@@ -119,7 +149,7 @@ Linux example:
 
 ## Known Limitations
 
-- Playback opens in a separate external player window.
+- Regular desktop playback opens in a separate player. Watch Party uses the embedded player.
 - Series grouping uses local names and folder structure. Common names like
   `S02E03`, `Episode 3`, and `Series - 03` work best, especially in separate
   series and season folders.

@@ -6,6 +6,7 @@ mod phone;
 mod process;
 mod thumbnails;
 
+use phone::party;
 use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -13,12 +14,16 @@ pub fn run() {
     tauri::Builder::default()
         .manage(mpv::controller::PlaybackSessions::default())
         .manage(phone::Sharing::default())
+        .manage(party::Party::default())
         .on_window_event(|window, event| {
             if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
                 let _ = tauri::async_runtime::block_on(phone::stop_phone(window.state()));
+                let _ = tauri::async_runtime::block_on(party::stop_party(window.state()));
             }
         })
         .invoke_handler(tauri::generate_handler![
+            party::start_party,
+            party::stop_party,
             phone::phone_networks,
             phone::phone_status,
             phone::start_phone,

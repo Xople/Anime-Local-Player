@@ -92,9 +92,9 @@ onBeforeUnmount(() => {
 <template>
   <header class="app-top-nav" aria-label="Primary navigation">
     <div class="top-nav-inner">
-      <RouterLink class="top-brand" to="/library" aria-label="Local Watch Library">
+      <RouterLink class="top-brand" to="/library" aria-label="Xish Play">
         <img class="brand-mark" :src="appIconUrl" alt="" aria-hidden="true" />
-        <span class="brand-wordmark">LocalWatch</span>
+        <span class="brand-wordmark">Xish<span>Play</span></span>
       </RouterLink>
 
       <nav class="top-nav-links" aria-label="Main sections">

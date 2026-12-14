@@ -29,19 +29,22 @@
 
 .brand-mark {
   display: block;
-  width: 30px;
-  height: 30px;
-  border-radius: 3px;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
   object-fit: contain;
 }
 
+.brand-wordmark span {
+  color: var(--brand-hover);
+}
+
 .brand-wordmark {
-  color: var(--brand);
-  font-size: 21px;
+  color: var(--text);
+  font-size: 23px;
   font-weight: 800;
   line-height: 1;
   letter-spacing: -0.055em;
-  text-transform: uppercase;
   white-space: nowrap;
 }
 

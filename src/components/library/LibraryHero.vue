@@ -51,7 +51,7 @@ watch(
     <div class="library-hero-scrim"></div>
 
     <div v-if="loading" class="library-hero-content" aria-live="polite">
-      <h2>Local Watch</h2>
+      <h2>Xish Play</h2>
       <p class="library-hero-summary">Reading folders and saved sessions from local app data.</p>
     </div>
 
@@ -98,7 +98,7 @@ watch(
     <div v-else class="library-hero-content">
       <h2>Your local cinema</h2>
       <p class="library-hero-summary">
-        Import a folder of anime or films. Local Watch keeps titles, watch progress, and resume points on this device.
+        Import a folder of movies, TV shows, or personal videos. Xish Play keeps titles, watch progress, and resume points on this device.
       </p>
 
       <div class="library-hero-actions">

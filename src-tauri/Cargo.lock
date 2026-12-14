@@ -2289,7 +2289,7 @@ checksum = "92daf443525c4cce67b150400bc2316076100ce0b3686209eb8cf3c31612e6f0"
 
 [[package]]
 name = "local-watch-library"
-version = "0.4.3"
+version = "0.5.0"
 dependencies = [
  "axum",
  "dirs 5.0.1",
@@ -2304,6 +2304,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "sha2",
  "tauri",
  "tauri-build",
  "tempfile",
