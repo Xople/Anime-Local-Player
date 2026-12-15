@@ -24,7 +24,7 @@
   }
 
   .top-nav-inner {
-    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 10px;
   }
 
@@ -128,9 +128,7 @@
   }
 
   .video-grid,
-  .loading-grid,
-  .folder-grid,
-  .folder-loading {
+  .loading-grid {
     grid-template-columns: 1fr;
   }
 

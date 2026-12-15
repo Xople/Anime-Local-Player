@@ -4,7 +4,7 @@ interface Offer { name: string; sdp: string }
 interface Viewer { peer: RTCPeerConnection; channel?: RTCDataChannel; name: string; expiry: number }
 
 export function hostParty(
-  { local, url, secret }: PartyInvite,
+  room: PartyInvite,
   player: HTMLVideoElement,
   title: string,
   onGuests: (guests: string[]) => void,
@@ -14,6 +14,54 @@ export function hostParty(
   const capture = player as HTMLVideoElement & { captureStream(): MediaStream };
   const media = capture.captureStream();
   if (!media.getVideoTracks().length) throw new Error('Unable to capture video. Try compatibility mode.');
+  const connection = hostConnections(room, media, onGuests, onError, onAvailability, sync);
+  function sync() {
+    const cues = player.querySelector('track')?.track.activeCues;
+    const cue = cues ? Array.from(cues, c => (c as VTTCue).getCueAsHTML().textContent).join('\n') : '';
+    const state = JSON.stringify({ title, time: player.currentTime, paused: player.paused, cue });
+    connection.send(state);
+  }
+  const timer = window.setInterval(sync, 500);
+  const track = player.querySelector('track')?.track;
+  track?.addEventListener('cuechange', sync);
+  const events = ['play', 'pause', 'seeked', 'ended'];
+  for (const event of events) player.addEventListener(event, sync);
+  return () => {
+    connection.close();
+    clearInterval(timer);
+    for (const event of events) player.removeEventListener(event, sync);
+    track?.removeEventListener('cuechange', sync);
+    for (const track of media.getTracks()) track.stop();
+  };
+}
+
+export const clockChannel = 'xish-clock-v1';
+export const iceServers = [{ urls: 'stun:stun.cloudflare.com:3478' }];
+
+export async function gatherIce(peer: RTCPeerConnection) {
+  if (peer.iceGatheringState === 'complete') return;
+  await new Promise<void>(resolve => {
+    const timer = window.setTimeout(finish, 4500);
+    function finish() {
+      clearTimeout(timer);
+      peer.onicegatheringstatechange = null;
+      resolve();
+    }
+    peer.onicegatheringstatechange = () => {
+      if (peer.iceGatheringState === 'complete') finish();
+    };
+  });
+}
+
+// A null stream permits only a single data channel, with no media tracks.
+export function hostConnections(
+  { local, url, secret }: PartyInvite,
+  media: MediaStream | null,
+  onGuests: (guests: string[]) => void,
+  onError: (reason: string) => void,
+  onAvailability: (available: boolean) => void,
+  onConnected?: () => void,
+) {
   const viewers = new Set<Viewer>();
   const signal = new AbortController();
   let pollTimer = 0;
@@ -32,10 +80,7 @@ export function hostParty(
     updateGuests();
   }
 
-  function sync() {
-    const cues = player.querySelector('track')?.track.activeCues;
-    const cue = cues ? Array.from(cues, c => (c as VTTCue).getCueAsHTML().textContent).join('\n') : '';
-    const state = JSON.stringify({ title, time: player.currentTime, paused: player.paused, cue });
+  function send(state: string) {
     for (const {channel} of viewers) {
       if (channel?.readyState === 'open' && channel.bufferedAmount < 16384) channel.send(state);
     }
@@ -49,35 +94,33 @@ export function hostParty(
   }
 
   async function connect(id: string, offer: Offer, reply: typeof replyLocal) {
+    const sections = offer.sdp.split(/\r?\n/).filter(line => line.startsWith('m='));
+    if (media && !sections.some(line => line.startsWith('m=video '))) return reply(id, '');
+    if (!media && (offer.name !== 'Xish Sync' || sections.length !== 1 || !sections[0]?.startsWith('m=application '))) return reply(id, '');
     if (viewers.size >= 4) return reply(id, '');
-    const peer = new RTCPeerConnection({ iceServers: url.startsWith('https:') ? [{ urls: 'stun:stun.cloudflare.com:3478' }] : [] });
+    const peer = new RTCPeerConnection({ iceServers: url.startsWith('https:') ? iceServers : [] });
     const viewer: Viewer = { peer, name: offer.name, expiry: window.setTimeout(() => remove(viewer), 25000) };
     viewers.add(viewer);
     peer.onconnectionstatechange = () => {
       if (peer.connectionState === 'failed' || peer.connectionState === 'closed') remove(viewer);
     };
     peer.ondatachannel = ({ channel }) => {
-      if (viewer.channel || channel.label !== 'sync') return channel.close();
+      if (viewer.channel || channel.label !== (media ? 'sync' : clockChannel)) return channel.close();
       viewer.channel = channel;
       channel.onclose = () => remove(viewer);
       const connected = () => {
         clearTimeout(viewer.expiry);
         updateGuests();
-        sync();
+        onConnected?.();
       };
       if (channel.readyState === 'open') connected();
       else channel.onopen = connected;
     };
     try {
       await peer.setRemoteDescription({type: 'offer', sdp: offer.sdp});
-      for (const track of media.getTracks()) peer.addTrack(track, media);
+      if (media) for (const track of media.getTracks()) peer.addTrack(track, media);
       await peer.setLocalDescription(await peer.createAnswer());
-      if (peer.iceGatheringState !== 'complete') await new Promise<void>(resolve => {
-        peer.onicegatheringstatechange = () => {
-          if (peer.iceGatheringState === 'complete') resolve();
-        };
-        setTimeout(resolve, 4500);
-      });
+      await gatherIce(peer);
       if (viewers.has(viewer)) await reply(id, peer.localDescription!.sdp);
     } catch {
       remove(viewer);
@@ -128,7 +171,7 @@ export function hostParty(
       if (signal.signal.aborted) return;
       onAvailability(false);
       if (++attempts > 7) {
-        onError('Cannot reach Railway. Check your connection or create a local party.');
+        onError('Cannot reach Railway. Check your connection and try again.');
         return;
       }
       pollTimer = window.setTimeout(() => register(key), Math.min(1000 * 2 ** (attempts - 1), 12000));
@@ -140,20 +183,12 @@ export function hostParty(
     onAvailability(true);
     void poll();
   }
-  const timer = window.setInterval(sync, 500);
-  const track = player.querySelector('track')?.track;
-  track?.addEventListener('cuechange', sync);
-  const events = ['play', 'pause', 'seeked', 'ended'];
-  for (const event of events) player.addEventListener(event, sync);
-  return () => {
+  function close() {
     signal.abort();
     clearTimeout(pollTimer);
     clearTimeout(handshake);
     socket?.close();
-    clearInterval(timer);
-    for (const event of events) player.removeEventListener(event, sync);
-    track?.removeEventListener('cuechange', sync);
     for (const viewer of viewers) remove(viewer);
-    for (const track of media.getTracks()) track.stop();
-  };
+  }
+  return { send, close };
 }

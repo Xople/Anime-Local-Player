@@ -1,5 +1,5 @@
 .library-page,
-.continue-page {
+.my-list-page {
   display: grid;
   gap: 34px;
 }
@@ -121,146 +121,8 @@
   gap: 24px;
 }
 
-.folder-spotlight {
-  min-height: 420px;
-}
-
-.folder-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 20px 16px;
-}
-
-.folder-card {
-  display: grid;
-  gap: 10px;
-  min-width: 0;
-}
-
-.folder-thumb {
-  position: relative;
-  display: block;
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  overflow: hidden;
-  color: #ffffff;
-  background: var(--surface-raised);
-  border-radius: var(--radius-media);
-  cursor: pointer;
-  transition: transform var(--motion);
-}
-
-.folder-thumb:hover {
-  transform: scale(1.02);
-}
-
-.folder-thumb img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.folder-thumb-fallback {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  color: var(--brand);
-  background: var(--surface-raised);
-}
-
-.folder-thumb::after {
-  position: absolute;
-  inset: 0;
-  content: "";
-  /* taste-skill-ignore: hover scrim makes the folder action legible over a real frame. */
-  background: linear-gradient(180deg, transparent 52%, rgb(0 0 0 / 58%)); /* taste-skill-ignore: hover scrim over a real thumbnail. */
-  opacity: 0;
-  transition: opacity var(--motion-fast);
-}
-
-.folder-thumb:hover::after,
-.folder-thumb:focus-visible::after {
-  opacity: 1;
-}
-
-.folder-play-badge {
-  position: absolute;
-  right: 10px;
-  bottom: 10px;
-  z-index: 1;
-  display: grid;
-  width: 36px;
-  height: 36px;
-  place-items: center;
-  color: var(--primary-ink);
-  background: var(--primary);
-  border-radius: 50%;
-  opacity: 0;
-  transform: translateY(5px);
-  transition:
-    opacity var(--motion-fast),
-    transform var(--motion-fast);
-}
-
-.folder-thumb:hover .folder-play-badge,
-.folder-thumb:focus-visible .folder-play-badge {
-  opacity: 1;
-  transform: translateY(0);
-}
-
-.folder-card-body {
-  display: grid;
-  gap: 5px;
-}
-
-.folder-card-heading {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px;
-  align-items: start;
-}
-
-.folder-card-heading h3 {
-  overflow: hidden;
-  font-size: 15px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.folder-card-heading span,
-.folder-last-watched {
-  color: var(--faint);
-  font-size: 12px;
-}
-
-.folder-last-watched {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.folder-progress {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 7px;
-  align-items: center;
-  margin-top: 3px;
-  color: var(--faint);
-  font-size: 11px;
-}
-
-.folder-progress .progress-track {
-  height: 3px;
-}
-
 .folder-search {
   width: min(100%, 420px);
-}
-
-.folder-loading {
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
 }
 
 .search-box {
@@ -634,7 +496,7 @@
 }
 
 .folders-page > .empty-state,
-.continue-page > .empty-state {
+.my-list-page > .empty-state {
   min-height: 480px;
 }
 

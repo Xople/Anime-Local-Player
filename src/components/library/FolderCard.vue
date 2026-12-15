@@ -1,86 +1,33 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
-import { PhFolder, PhPlay } from '@phosphor-icons/vue';
-
+import { computed } from 'vue';
+import { PhFolderOpen } from '@phosphor-icons/vue';
 import type { LibraryFolderSummary } from '@/types/folder';
-import { getVideoThumbnail } from '@/utils/media';
+import type { LibrarySeries } from '@/utils/series';
+import SeriesArtwork from './SeriesArtwork.vue';
 
-const props = defineProps<{
-  summary: LibraryFolderSummary;
-}>();
+const props = defineProps<{ summary: LibraryFolderSummary; show?: LibrarySeries }>();
+defineEmits<{ open: [folderId: number] }>();
 
-const emit = defineEmits<{
-  open: [folderId: number];
-}>();
-
-const thumbnailFailed = ref(false);
-const thumbnailSrc = computed(() =>
-  props.summary.lastWatchedVideo ? getVideoThumbnail(props.summary.lastWatchedVideo) : null,
-);
-const hasThumbnail = computed(() => thumbnailSrc.value !== null && !thumbnailFailed.value);
-
-watch(
-  () => props.summary.lastWatchedVideo?.thumbnailPath,
-  () => {
-    thumbnailFailed.value = false;
-  },
-);
+const cover = computed(() => {
+  const show = props.show;
+  if (!show) return null;
+  // Use a different still from the featured episode when the folder has one.
+  const frame = show.episodes.find(({ video }) =>
+    !video.isMissing && video.thumbnailPath && video.id !== show.artworkVideo?.id);
+  return frame ? { ...show, artworkVideo: frame.video } : show;
+});
 </script>
 
 <template>
-  <article class="folder-card">
-    <button
-      class="folder-thumb"
-      type="button"
-      :aria-label="`Open ${summary.folder.name}`"
-      @click="emit('open', summary.folder.id)"
-    >
-      <img
-        v-if="hasThumbnail && thumbnailSrc"
-        :src="thumbnailSrc"
-        :alt="`Frame from ${summary.lastWatchedVideo?.title}`"
-        loading="lazy"
-        @error="thumbnailFailed = true"
-      />
-      <span v-else class="folder-thumb-fallback">
-        <PhFolder :size="38" weight="light" aria-hidden="true" />
-      </span>
-
-      <span v-if="summary.lastWatchedVideo" class="folder-play-badge">
-        <PhPlay :size="17" weight="fill" aria-hidden="true" />
-      </span>
-    </button>
-
-    <div class="folder-card-body">
-      <div class="folder-card-heading">
-        <h3>{{ summary.folder.name }}</h3>
-        <span>{{ summary.videoCount }} titles</span>
-      </div>
-
-      <p class="folder-last-watched">
-        {{
-          summary.lastWatchedVideo
-            ? `Last watched: ${summary.lastWatchedVideo.title}`
-            : 'No saved session yet'
-        }}
-      </p>
-
-      <div v-if="summary.lastWatchedVideo" class="folder-progress">
-        <div
-          class="progress-track"
-          role="progressbar"
-          :aria-label="`${summary.folder.name} last session progress`"
-          aria-valuemin="0"
-          aria-valuemax="100"
-          :aria-valuenow="Math.round(summary.lastWatchedVideo.watchedPercent)"
-        >
-          <div
-            class="progress-fill"
-            :style="{ width: `${summary.lastWatchedVideo.watchedPercent}%` }"
-          ></div>
-        </div>
-        <span>{{ Math.round(summary.lastWatchedVideo.watchedPercent) }}%</span>
-      </div>
-    </div>
-  </article>
+  <button class="shelf-tile" type="button" :title="summary.folder.path"
+    :aria-label="'Open folder ' + summary.folder.name" @click="$emit('open', summary.folder.id)">
+    <SeriesArtwork :series="cover" lazy />
+    <span class="shelf-caption">
+      <strong>{{ summary.folder.name }}</strong>
+      <small>
+        <PhFolderOpen :size="15" weight="fill" aria-hidden="true" />
+        {{ summary.videoCount.toLocaleString() }} {{ summary.videoCount === 1 ? 'video' : 'videos' }}
+      </small>
+    </span>
+  </button>
 </template>

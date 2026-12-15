@@ -28,8 +28,13 @@ small, #status, #message { display: block; color: #c0c0cb; font-size: 13px; font
 video { display: block; width: 100%; max-height: 65dvh; aspect-ratio: 16/9; border-radius: 10px; background: #000; }
 video::cue { font-family: system-ui, sans-serif; font-size: clamp(14px, 4vw, 36px); font-weight: 600; color: white; background: rgba(0,0,0,.75); }
 #captions[aria-pressed="true"] { color: #ffb4b7; background: #412226; }
-.actions { margin-top: 12px; }
-.actions button { font-size: 13px; flex-grow: 1; padding: 9px; }
+.actions { display: grid; grid-template-columns: repeat(auto-fit,minmax(145px,1fr)); margin-top: 12px; }
+.actions button { font-size: 13px; line-height: 1.25; min-height: 46px; padding: 6px 8px; }
+@media (max-width: 640px) {
+  .actions { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .actions:not(:has(#compatibility[hidden])):has(#next[hidden]) #full,
+  .actions:has(#compatibility[hidden]) #next { grid-column: 1 / -1; }
+}
 .primary { background: #be3034; color: white; }
 .download { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 44px; min-height: 44px; text-decoration: none; font-size: 14px; font-weight: 600; color: #d7d7de; border-radius: 10px; }
 #download { width: 100%; margin-top: 8px; padding: 8px 12px; border: 1px solid #39393e; color: #faf9fa; }

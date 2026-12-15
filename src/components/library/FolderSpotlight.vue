@@ -1,101 +1,73 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { PhFolder, PhFolderPlus, PhPlay } from '@phosphor-icons/vue';
-
+import { PhCaretLeft, PhCaretRight, PhFolderOpen, PhPlay } from '@phosphor-icons/vue';
 import brandArt from '@/assets/images/empty-cinema.jpg';
-import type { LibraryFolderSummary } from '@/types/folder';
-import { formatDuration, getVideoThumbnail } from '@/utils/media';
+import type { VideoItem } from '@/types/video';
+import { episodeLabel, getSeriesNextAction, type LibrarySeries } from '@/utils/series';
+import { formatDuration } from '@/utils/media';
+import SaveTitle from './SaveTitle.vue';
+import SeriesArtwork from './SeriesArtwork.vue';
 
-const props = defineProps<{
-  summary: LibraryFolderSummary | null;
-  loading: boolean;
-  hasFolders: boolean;
-}>();
+const props = defineProps<{ titles: LibrarySeries[]; skipFiller: boolean; busy: boolean; inFolder: boolean }>();
+defineEmits<{ play: [video: VideoItem]; open: [folderId: number] }>();
+const index = ref(0);
+const show = computed(() => props.titles[index.value]);
+const heading = computed(() => {
+  const item = show.value;
+  return !item.film && item.directory && /\d+\s*[-–]\s*\d+$/.test(item.title) ? item.folder.name : item.title;
+});
+const primary = computed(() => show.value && (getSeriesNextAction(show.value, props.skipFiller) ?? show.value.nextEpisode));
+const metadata = computed(() => {
+  const item = show.value;
+  const episode = primary.value;
+  if (!episode) return '';
+  return [
+    item.folder.category,
+    item.title !== heading.value && item.title,
+    item.film ? 'Film' : episodeLabel(item, episode),
+    !item.film && item.episodes.length + (item.episodes.length === 1 ? ' episode' : ' episodes'),
+    episode.video.duration && formatDuration(episode.video.duration),
+  ].filter(Boolean).join('  ·  ');
+});
 
-const emit = defineEmits<{
-  resume: [videoId: number];
-  open: [folderId: number];
-  importFolder: [];
-}>();
+watch(() => props.titles[0]?.id, () => { index.value = 0; });
+watch(() => props.titles.length, length => { if (index.value >= length) index.value = 0; });
 
-const thumbnailFailed = ref(false);
-const lastVideo = computed(() => props.summary?.lastWatchedVideo ?? null);
-const thumbnailSrc = computed(() => (lastVideo.value ? getVideoThumbnail(lastVideo.value) : null));
-const backgroundSrc = computed(() =>
-  thumbnailSrc.value && !thumbnailFailed.value ? thumbnailSrc.value : brandArt,
-);
-const isBrandArt = computed(() => !thumbnailSrc.value || thumbnailFailed.value);
-const durationLabel = computed(() => formatDuration(lastVideo.value?.duration || null));
-
-watch(
-  () => lastVideo.value?.thumbnailPath,
-  () => {
-    thumbnailFailed.value = false;
-  },
-);
+function move(step: number) {
+  index.value = (index.value + step + props.titles.length) % props.titles.length;
+}
 </script>
 
 <template>
-  <section class="library-hero folder-spotlight" aria-label="Featured folder">
-    <img
-      class="library-hero-image"
-      :class="{ 'is-brand': isBrandArt }"
-      :src="backgroundSrc"
-      :alt="lastVideo ? `Frame from ${lastVideo.title}` : 'A dark home cinema at night'"
-      @error="thumbnailFailed = true"
-    />
-    <div class="library-hero-scrim"></div>
-
-    <div v-if="loading" class="library-hero-content">
-      <h2>Xish Play</h2>
-      <p class="library-hero-summary">Reading local folders and saved sessions.</p>
-    </div>
-
-    <div v-else-if="summary" class="library-hero-content">
-      <h2>{{ summary.folder.name }}</h2>
-      <p class="library-hero-summary">
-        {{
-          lastVideo
-            ? `Last watched ${lastVideo.title} at ${Math.round(lastVideo.watchedPercent)} percent.`
-            : `${summary.videoCount} titles are available in this folder.`
-        }}
-      </p>
-
-      <div v-if="lastVideo" class="library-hero-meta">
-        <span>{{ durationLabel }}</span>
-        <span>{{ lastVideo.extension.toUpperCase() }}</span>
-        <span>{{ summary.videoCount }} titles</span>
-      </div>
-
-      <div class="library-hero-actions">
-        <button
-          v-if="lastVideo"
-          class="button primary"
-          type="button"
-          @click="emit('resume', lastVideo.id)"
-        >
-          <PhPlay :size="18" weight="fill" aria-hidden="true" />
-          Resume
+  <section v-if="show && primary" class="folder-feature" aria-label="Featured titles">
+    <SeriesArtwork :key="show.id" :series="show" :fallback="brandArt" prefer-frame />
+    <div class="feature-content" aria-live="polite">
+      <p class="feature-kicker">{{ show.folder.name !== heading ? show.folder.name : inFolder ? 'In this folder' : 'Folder spotlight' }}</p>
+      <h2 :title="heading">{{ heading }}</h2>
+      <p class="feature-meta">{{ metadata }}</p>
+      <div class="feature-actions">
+        <button class="button primary" type="button" :disabled="busy" @click="$emit('play', primary.video)">
+          <PhPlay :size="17" weight="fill" aria-hidden="true" />
+          {{ primary.video.isFinished ? 'Replay' : primary.video.lastPosition > 0 ? 'Resume' : 'Play' }}
         </button>
-        <button class="button secondary" type="button" @click="emit('open', summary.folder.id)">
-          <PhFolder :size="17" weight="light" aria-hidden="true" />
-          Open folder
+        <RouterLink v-if="inFolder" class="button secondary"
+          :to="{ name: 'series', params: { seriesId: show.id }, query: { from: 'folders' } }">
+          {{ show.film ? 'Details' : 'Episodes' }}
+        </RouterLink>
+        <button v-else class="button secondary" type="button" @click="$emit('open', show.folder.id)">
+          <PhFolderOpen :size="18" aria-hidden="true" /> Open folder
         </button>
+        <SaveTitle :series="show" />
       </div>
     </div>
-
-    <div v-else class="library-hero-content">
-      <h2>Your local cinema</h2>
-      <p class="library-hero-summary">
-        Import a folder of movies, TV shows, or personal videos. Xish Play keeps titles, watch progress, and resume points on this device.
-      </p>
-
-      <div class="library-hero-actions">
-        <button class="button primary" type="button" :disabled="props.loading" @click="emit('importFolder')">
-          <PhFolderPlus :size="18" weight="light" aria-hidden="true" />
-          {{ hasFolders ? 'Import another folder' : 'Import folder' }}
-        </button>
-      </div>
+    <div v-if="titles.length > 1" class="rail-controls feature-controls">
+      <span>{{ String(index + 1).padStart(2, '0') }} / {{ String(titles.length).padStart(2, '0') }}</span>
+      <button type="button" aria-label="Previous featured title" @click="move(-1)">
+        <PhCaretLeft :size="17" weight="bold" aria-hidden="true" />
+      </button>
+      <button type="button" aria-label="Next featured title" @click="move(1)">
+        <PhCaretRight :size="17" weight="bold" aria-hidden="true" />
+      </button>
     </div>
   </section>
 </template>

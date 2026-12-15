@@ -1,27 +1,35 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import {
-  PhArrowsClockwise, PhCaretDown, PhFolder, PhFolderPlus, PhFolders,
+  PhArrowLeft, PhArrowsClockwise, PhCaretDown, PhFolderPlus, PhFolders, PhMagnifyingGlass, PhPlay,
   PhLinkSimple, PhListBullets, PhSquaresFour,
 } from '@phosphor-icons/vue';
 
+import FolderCard from '@/components/library/FolderCard.vue';
+import FolderSpotlight from '@/components/library/FolderSpotlight.vue';
+import FolderRail from '@/components/library/FolderRail.vue';
+import { watchedTime, type LibrarySeries } from '@/utils/series';
 import EmptyGuide from '@/components/ui/EmptyGuide.vue';
+import CategoryFilter from '@/components/library/CategoryFilter.vue';
 import LibraryFilters from '@/components/library/LibraryFilters.vue';
+import WatchParty from '@/components/playback/WatchParty.vue';
 import VideoList from '@/components/library/VideoList.vue';
 import { useLibraryStore } from '@/stores/libraryStore';
 import { usePlaybackStore } from '@/stores/playbackStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { groupByInitialLabel } from '@/utils/grouping';
-import { formatFileSize } from '@/utils/media';
+import { formatDuration, getVideoThumbnail } from '@/utils/media';
 import type { VideoItem } from '@/types/video';
 
 const libraryStore = useLibraryStore();
 const playbackStore = usePlaybackStore();
 const settingsStore = useSettingsStore();
 const {
-  folders,
-  videos,
+  categorySeries,
+  categoryNames,
+  continueWatching,
+  categoryFilter,
   libraryFolders,
   selectedFolderVideos,
   selectedFolderId,
@@ -35,14 +43,15 @@ const {
   fillerFilter,
 } = storeToRefs(libraryStore);
 const { settings } = storeToRefs(settingsStore);
-const { error: playbackError } = storeToRefs(playbackStore);
+const { error: playbackError, transitioning } = storeToRefs(playbackStore);
 
-const selectedLetter = ref('all');
+const partyVideos = computed(() => selectedFolderVideos.value.filter(video => !video.isMissing));
+const allVideos = ref(false);
+const browser = ref<HTMLElement>();
+const browsing = computed(() => !selectedFolder.value && !allVideos.value);
+watch(categoryFilter, () => { allVideos.value = false; clearFilters(); });
 const viewKey = 'local-watch-folder-view';
 const listView = ref(localStorage.getItem(viewKey) !== 'grid');
-const mediaBytes = computed(() =>
-  videos.value.reduce((sum, video) => sum + (video.isMissing ? 0 : video.fileSize), 0),
-);
 const filtered = computed(() =>
   !!searchQuery.value.trim() || statusFilter.value !== 'all' || fillerFilter.value !== 'all',
 );
@@ -62,22 +71,53 @@ const groupedFolders = computed(() =>
   groupByInitialLabel(libraryFolders.value, (summary) => summary.folder.name),
 );
 
-const letterOptions = computed(() => groupedFolders.value.map((group) => group.label));
-
-const visibleFolders = computed(() => {
-  const group = groupedFolders.value.find((item) => item.label === selectedLetter.value);
-
-  return group?.items ?? groupedFolders.value.flatMap((item) => item.items);
+const rows = computed(() => {
+  const sorted = groupedFolders.value.flatMap(group => group.items);
+  return categoryNames.value.map(category => ({
+    category, items: sorted.filter(item => item.folder.category === category),
+  })).filter(row => row.items.length);
 });
 
+const inProgress = computed(() => continueWatching.value.filter(video =>
+  categoryFilter.value === null || libraryStore.seriesByVideo.get(video.id)?.folder.category === categoryFilter.value,
+));
+
+const playable = computed(() => categorySeries.value.filter(show => show.nextEpisode)
+  .sort((a, b) => watchedTime(b.lastWatched?.video.lastWatchedAt ?? null) -
+    watchedTime(a.lastWatched?.video.lastWatchedAt ?? null) ||
+    Number(!!b.artworkVideo) - Number(!!a.artworkVideo)));
+
+const covers = computed(() => {
+  const map = new Map<number, LibrarySeries>();
+  for (const show of playable.value) {
+    if (!map.has(show.folder.id)) map.set(show.folder.id, show);
+  }
+  return map;
+});
+
+const featured = computed(() => selectedFolder.value
+  ? playable.value.filter(show => show.folder.id === selectedFolderId.value)
+  : [...covers.value.values()]);
+
+function progressTitle(video: VideoItem) {
+  return video.title.replace(/\[[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim() || video.title;
+}
+
+async function searchVideos() {
+  allVideos.value = true;
+  await nextTick();
+  browser.value?.querySelector('input')?.focus();
+}
+
 onMounted(() => {
+  if (browsing.value) clearFilters();
   void settingsStore.loadSettings();
   void libraryStore.loadLibrary();
 });
 
-async function playVideo(video: VideoItem) {
+async function playVideo(video: VideoItem, resume = settings.value.autoResume) {
   try {
-    await playbackStore.startPlayback(video, settings.value);
+    await playbackStore.startPlayback(video, settings.value, resume);
   } catch {
     // Playback errors are exposed through playbackError for the page alert.
   }
@@ -85,17 +125,9 @@ async function playVideo(video: VideoItem) {
 
 function selectFolder(id: number | null) {
   libraryStore.setSelectedFolder(id);
-  if (id === null) selectedLetter.value = 'all';
+  allVideos.value = false;
+  clearFilters();
   window.scrollTo(0, 0);
-}
-
-async function rescanActiveFolder() {
-  if (selectedFolderId.value === null) {
-    await libraryStore.rescanAll();
-    return;
-  }
-
-  await libraryStore.rescan(selectedFolderId.value);
 }
 </script>
 
@@ -104,16 +136,28 @@ async function rescanActiveFolder() {
     <header class="page-header">
       <div class="folders-heading">
         <h1>Folders</h1>
-        <p v-if="selectedFolder" class="page-subtitle" :title="selectedFolder.path">
-          {{ selectedFolder.path }}
-        </p>
-        <p v-else-if="hasFolders" class="page-subtitle">
-          {{ folders.length }} local {{ folders.length === 1 ? 'folder' : 'folders' }}
-          <template v-if="mediaBytes"> · {{ formatFileSize(mediaBytes) }}</template>
-        </p>
+        <CategoryFilter v-if="hasFolders" />
+        <label v-if="hasFolders" class="folder-select folder-picker">
+          <PhFolders :size="17" aria-hidden="true" />
+          <select aria-label="Choose folder" :title="selectedFolder?.path ?? 'All folders'" :value="selectedFolderId ?? ''"
+            @change="selectFolder(Number(($event.target as HTMLSelectElement).value) || null)">
+            <option value="">All folders</option>
+            <optgroup v-for="group in groupedFolders" :key="group.label" :label="group.label">
+              <option v-for="{ folder, videoCount } in group.items" :key="folder.id" :value="folder.id">
+                {{ folder.name }} ({{ videoCount }})
+              </option>
+            </optgroup>
+          </select>
+          <PhCaretDown :size="12" weight="bold" aria-hidden="true" />
+        </label>
       </div>
 
       <div v-if="hasFolders" class="page-actions">
+        <button v-if="browsing" class="icon-button" type="button" aria-label="Search all videos"
+          title="Search all videos" @click="searchVideos">
+          <PhMagnifyingGlass :size="20" weight="bold" aria-hidden="true" />
+        </button>
+        <WatchParty :videos="partyVideos" />
         <button
           v-if="selectedFolderId !== null"
           class="button secondary"
@@ -128,7 +172,7 @@ async function rescanActiveFolder() {
           class="button secondary"
           type="button"
           :disabled="loading || importProgress.active"
-          @click="rescanActiveFolder()"
+          @click="libraryStore.rescan(selectedFolderId ?? undefined)"
         >
           <PhArrowsClockwise :size="16" weight="bold" aria-hidden="true" />
           {{ selectedFolder ? 'Rescan' : 'Rescan all' }}
@@ -162,51 +206,40 @@ async function rescanActiveFolder() {
       @action="libraryStore.importSelectedFolder()"
     />
 
-    <section v-else class="folders-layout" aria-label="Folder browser">
-      <aside class="folder-browser-panel" aria-label="Imported folders">
-        <div class="folder-panel-header">
-          <h2>Sources</h2>
-          <label v-if="letterOptions.length > 1" class="folder-select folder-initial">
-            <select v-model="selectedLetter" aria-label="Filter folders by first letter">
-              <option value="all">A–Z</option>
-              <option v-for="letter in letterOptions" :key="letter" :value="letter">{{ letter }}</option>
-            </select>
-            <PhCaretDown :size="12" weight="bold" aria-hidden="true" />
-          </label>
-        </div>
-
-        <button class="folder-source-button all-sources" type="button"
-          :aria-pressed="selectedFolderId === null" @click="selectFolder(null)">
-          <PhFolders :size="19" :weight="selectedFolderId === null ? 'fill' : 'regular'" aria-hidden="true" />
-          <span>All folders</span>
-          <span class="folder-source-count">{{ videos.length.toLocaleString() }}</span>
+    <template v-else-if="hasFolders">
+      <div v-if="!browsing" class="folder-path">
+        <button type="button" @click="selectFolder(null)">
+          <PhArrowLeft :size="16" aria-hidden="true" /> Browse folders
         </button>
+        <span :title="selectedFolder?.path">{{ selectedFolder?.path ?? 'All videos' }}</span>
+      </div>
 
-        <ul class="folder-list">
-          <li v-for="{ folder, videoCount } in visibleFolders" :key="folder.id">
-            <button class="folder-source-button" type="button" :title="folder.path"
-              :aria-pressed="selectedFolderId === folder.id" @click="selectFolder(folder.id)">
-              <PhFolder :size="18" :weight="selectedFolderId === folder.id ? 'fill' : 'regular'" aria-hidden="true" />
-              <span>{{ folder.name }}</span>
-              <span class="folder-source-count">{{ videoCount.toLocaleString() }}</span>
-            </button>
-          </li>
-        </ul>
-      </aside>
+      <FolderSpotlight v-if="browsing || selectedFolder" :titles="featured"
+        :in-folder="!!selectedFolder" :skip-filler="settings.skipFiller" :busy="transitioning"
+        @open="selectFolder" @play="playVideo($event, true)" />
 
-      <div class="folder-videos-panel">
-        <label class="folder-select folder-picker">
-          <select aria-label="Choose folder" :value="selectedFolderId ?? ''"
-            @change="selectFolder(Number(($event.target as HTMLSelectElement).value) || null)">
-            <option value="">All folders ({{ videos.length.toLocaleString() }})</option>
-            <optgroup v-for="group in groupedFolders" :key="group.label" :label="group.label">
-              <option v-for="{ folder, videoCount } in group.items" :key="folder.id" :value="folder.id">
-                {{ folder.name }} ({{ videoCount }})
-              </option>
-            </optgroup>
-          </select>
-          <PhCaretDown :size="12" weight="bold" aria-hidden="true" />
-        </label>
+      <div v-if="browsing" class="folder-shelves">
+        <FolderRail v-for="row in rows" :key="row.category" :title="row.category || 'Uncategorized'" :count="row.items.length">
+          <FolderCard v-for="summary in row.items" :key="summary.folder.id" :summary="summary"
+            :show="covers.get(summary.folder.id)" @open="selectFolder" />
+        </FolderRail>
+        <FolderRail v-if="inProgress.length" title="In progress" :count="inProgress.length">
+          <button v-for="video in inProgress" :key="video.id" class="shelf-tile" type="button"
+            :disabled="transitioning" :title="video.title" @click="playVideo(video, true)">
+            <img v-if="getVideoThumbnail(video)" :src="getVideoThumbnail(video)!" loading="lazy" alt=""
+              @error="($event.target as HTMLImageElement).hidden = true" />
+            <span class="shelf-caption">
+              <strong>{{ progressTitle(video) }}</strong>
+              <small><PhPlay :size="13" weight="fill" aria-hidden="true" /> {{ formatDuration(video.lastPosition) }}
+                <template v-if="video.duration"> / {{ formatDuration(video.duration) }}</template>
+              </small>
+            </span>
+            <span class="shelf-progress" :style="{ width: video.watchedPercent + '%' }"></span>
+          </button>
+        </FolderRail>
+      </div>
+
+      <div v-else ref="browser" class="folder-videos-panel">
         <LibraryFilters>
           <div class="folder-views" role="group" aria-label="Video layout">
             <button type="button" aria-label="List view" title="List view" :aria-pressed="listView"
@@ -234,6 +267,7 @@ async function rescanActiveFolder() {
           @reset-progress="libraryStore.resetVideoProgress($event.id)"
         />
       </div>
-    </section>
+    </template>
+    <div v-else class="skeleton-thumb folder-loading" role="status" aria-label="Loading folders"></div>
   </section>
 </template>

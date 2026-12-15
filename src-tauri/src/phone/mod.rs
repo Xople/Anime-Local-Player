@@ -1,5 +1,8 @@
-mod media;
+#[path = "../../../server/src/guest.rs"]
+mod guest;
+pub(crate) mod media;
 pub mod party;
+pub mod stream;
 
 use std::collections::{HashMap, HashSet};
 use std::net::{IpAddr, Ipv4Addr};
@@ -159,7 +162,7 @@ pub async fn start_phone(
         ids,
         conversion: Mutex::new(None),
     });
-    let routes = Router::new()
+    let routes = guest::fullscreen_assets()
         .route("/watch", get(async || Html(include_str!("watch.html"))))
         .route(
             "/watch.js",

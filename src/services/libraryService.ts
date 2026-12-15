@@ -8,18 +8,12 @@ export async function pickFolder(): Promise<string | null> {
   return await invoke<string | null>('pick_folder');
 }
 
-export async function importFolder(path?: string): Promise<ImportFolderResult | null> {
-  const folderPath = path ?? (await pickFolder());
-
-  if (!folderPath) {
-    return null;
-  }
-
-  return await invoke<ImportFolderResult>('import_folder', { folderPath });
+export async function importFolder(folderPath: string, category: string): Promise<ImportFolderResult> {
+  return await invoke<ImportFolderResult>('import_folder', { folderPath, category });
 }
 
-export async function rescanFolder(folderId: number): Promise<ImportFolderResult> {
-  return await invoke<ImportFolderResult>('rescan_folder', { folderId });
+export async function rescanFolder(folderId: number, category: string): Promise<ImportFolderResult> {
+  return await invoke<ImportFolderResult>('rescan_folder', { folderId, category });
 }
 
 export async function relinkFolder(folderId: number): Promise<ImportFolderResult | null> {

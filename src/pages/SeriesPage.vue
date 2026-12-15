@@ -4,6 +4,7 @@ import { storeToRefs } from 'pinia';
 import { useRoute } from 'vue-router';
 import { PhArrowLeft, PhArrowCounterClockwise, PhCheck, PhFolderOpen, PhPlay } from '@phosphor-icons/vue';
 
+import SaveTitle from '@/components/library/SaveTitle.vue';
 import SeriesArtwork from '@/components/library/SeriesArtwork.vue';
 import WatchParty from '@/components/playback/WatchParty.vue';
 import EmptyState from '@/components/ui/EmptyState.vue';
@@ -43,6 +44,12 @@ onMounted(() => {
   if (libraryStore.folders.length === 0) void libraryStore.loadLibrary();
 });
 
+function openSource() {
+  if (!show.value) return;
+  if (libraryStore.categoryFilter !== show.value.folder.category) libraryStore.setCategoryFilter(null);
+  libraryStore.setSelectedFolder(show.value.folder.id);
+}
+
 function actionLabel(episode: SeriesEpisode) {
   if (episode.video.isFinished) return 'Replay';
   return episode.video.lastPosition > 0 ? 'Resume' : 'Play';
@@ -59,9 +66,9 @@ async function play(episode: SeriesEpisode, resume = episode.video.lastPosition 
 
 <template>
   <section class="page-view series-page">
-    <RouterLink class="series-back" to="/library">
+    <RouterLink class="series-back" :to="route.query.from === 'my-list' ? '/my-list' : route.query.from === 'folders' ? '/folders' : '/library'">
       <PhArrowLeft :size="17" aria-hidden="true" />
-      Library
+      {{ route.query.from === 'my-list' ? 'My List' : route.query.from === 'folders' ? 'Folders' : 'Library' }}
     </RouterLink>
 
     <p v-if="error" class="alert error" role="alert">{{ error }}</p>
@@ -94,9 +101,10 @@ async function play(episode: SeriesEpisode, resume = episode.video.lastPosition 
               <PhArrowCounterClockwise :size="17" aria-hidden="true" />
               Start over
             </button>
+            <SaveTitle :series="show" />
             <WatchParty v-if="available.length" :key="show.id" :videos="available"
               :initial="primary?.video.id ?? available[0].id" />
-            <RouterLink class="button secondary" to="/folders" @click="libraryStore.setSelectedFolder(show.folder.id)">
+            <RouterLink class="button secondary" to="/folders" @click="openSource">
               <PhFolderOpen :size="17" aria-hidden="true" />
               Source folder
             </RouterLink>

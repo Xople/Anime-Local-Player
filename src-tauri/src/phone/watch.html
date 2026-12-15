@@ -7,6 +7,8 @@
   <title>Xish Play</title>
   <link rel="icon" href="mark.png">
   <link rel="stylesheet" href="watch.css">
+  <link rel="stylesheet" href="fullscreen.css">
+  <script defer src="fullscreen.js"></script>
   <script src="watch.js" defer></script>
 </head>
 <body>
@@ -27,11 +29,16 @@
       <button id="back">← Koleksi</button>
       <h1 id="showTitle"></h1>
       <div id="player" hidden>
-        <video controls playsinline preload="metadata" aria-label="Video"></video>
+        <div id="screen">
+          <video controls playsinline preload="metadata" aria-label="Video"></video>
+          <div id="cue"></div>
+          <button id="shrink" aria-label="Keluar dari layar penuh">Kembali</button>
+        </div>
         <p id="status" role="status"></p>
         <div class="actions">
           <button id="compatibility">Mode kompatibel</button>
           <button id="captions">Subtitle</button>
+          <button id="full">Layar penuh</button>
           <button id="next" class="primary" hidden>Berikutnya</button>
         </div>
         <a id="download" class="download" download>

@@ -4,13 +4,14 @@ import {
   getFolders,
   getVideos,
   importFolder,
+  pickFolder,
   relinkFolder,
   removeFolder,
   rescanFolder,
 } from '@/services/libraryService';
 import { getErrorMessage } from '@/services/errors';
 import { markFinished, resetProgress } from '@/services/playbackService';
-import type { LibraryFolder, LibraryFolderSummary } from '@/types/folder';
+import type { LibraryFolder, LibraryFolderSummary, ScanSource } from '@/types/folder';
 import type { SavedProgress } from '@/types/playback';
 import {
   EMPTY_IMPORT_PROGRESS,
@@ -36,6 +37,8 @@ function withProgress(video: VideoItem, progress: SavedProgress): VideoItem {
 interface LibraryState {
   folders: LibraryFolder[];
   videos: VideoItem[];
+  categoryFilter: string | null;
+  scanDraft: ScanSource[] | null;
   searchQuery: string;
   statusFilter: WatchStatus | 'all';
   fillerFilter: FillerFilter;
@@ -50,6 +53,8 @@ export const useLibraryStore = defineStore('library', {
   state: (): LibraryState => ({
     folders: [],
     videos: [],
+    categoryFilter: null,
+    scanDraft: null,
     searchQuery: '',
     statusFilter: 'all',
     fillerFilter: 'all',
@@ -69,61 +74,44 @@ export const useLibraryStore = defineStore('library', {
       }
       return series;
     },
+    categoryNames: (state) => [...new Set(state.folders.map(folder => folder.category))]
+      .sort((a, b) => a && b ? a.localeCompare(b) : b.length - a.length),
+    categoryFolders: (state) => state.categoryFilter === null ? state.folders :
+      state.folders.filter(folder => folder.category === state.categoryFilter),
+    categoryVideos(): VideoItem[] {
+      if (this.categoryFilter === null) return this.videos;
+      const ids = new Set(this.categoryFolders.map(folder => folder.id));
+      return this.videos.filter(video => ids.has(video.folderId));
+    },
+    categorySeries(): LibrarySeries[] {
+      if (this.categoryFilter === null) return this.seriesCatalog;
+      return this.seriesCatalog.filter(show => show.folder.category === this.categoryFilter);
+    },
     filteredSeries(): LibrarySeries[] {
       const query = this.searchQuery.trim().toLowerCase();
-      return this.seriesCatalog.filter((show) => !query ||
+      return this.categorySeries.filter((show) => !query ||
         show.title.toLowerCase().includes(query) ||
         show.episodes.some(({ video }) => video.title.toLowerCase().includes(query)),
       );
     },
     selectedFolder: (state) =>
       state.folders.find((folder) => folder.id === state.selectedFolderId) ?? null,
-    filteredVideos: (state) => {
-      const query = state.searchQuery.trim().toLowerCase();
-
-      return state.videos.filter((video) => {
-        const matchesSearch =
-          query.length === 0 || video.title.toLowerCase().includes(query);
-        const matchesStatus =
-          state.statusFilter === 'all' || video.status === state.statusFilter;
-        const matchesFiller =
-          state.fillerFilter === 'all' ||
-          (state.fillerFilter === 'hide-filler' && !video.isFiller) ||
-          (state.fillerFilter === 'filler-only' && video.isFiller);
-
-        return matchesSearch && matchesStatus && matchesFiller;
-      });
-    },
     libraryFolders(): LibraryFolderSummary[] {
       const counts = new Map<number, number>();
-      const latest = new Map<number, VideoItem>();
 
-      for (const video of this.videos) {
+      for (const video of this.categoryVideos) {
         counts.set(video.folderId, (counts.get(video.folderId) ?? 0) + 1);
-
-        if (video.watchedPercent <= 0 || video.isFinished || video.isMissing) {
-          continue;
-        }
-
-        const current = latest.get(video.folderId);
-        const videoTime = watchedTime(video.lastWatchedAt);
-        const currentTime = watchedTime(current?.lastWatchedAt ?? null);
-
-        if (!current || videoTime >= currentTime) {
-          latest.set(video.folderId, video);
-        }
       }
 
-      return this.folders.map((folder) => ({
+      return this.categoryFolders.map((folder) => ({
         folder,
         videoCount: counts.get(folder.id) ?? 0,
-        lastWatchedVideo: latest.get(folder.id) ?? null,
       }));
     },
     selectedFolderVideos(): VideoItem[] {
       const query = this.searchQuery.trim().toLowerCase();
 
-      return this.seriesCatalog.flatMap((show) => show.episodes.map(({ video }) => video)).filter((video) => {
+      return this.categorySeries.flatMap((show) => show.episodes.map(({ video }) => video)).filter((video) => {
         const matchesFolder =
           this.selectedFolderId === null || video.folderId === this.selectedFolderId;
         const matchesSearch =
@@ -138,11 +126,9 @@ export const useLibraryStore = defineStore('library', {
         return matchesFolder && matchesSearch && matchesStatus && matchesFiller;
       });
     },
-    selectedFolderSequence: (state) =>
-      state.videos.filter(
-        (video) =>
-          state.selectedFolderId === null || video.folderId === state.selectedFolderId,
-      ),
+    selectedFolderSequence(): VideoItem[] {
+      return this.categoryVideos.filter(video => this.selectedFolderId === null || video.folderId === this.selectedFolderId);
+    },
     selectedFolderFillerCount(): number {
       return this.selectedFolderSequence.filter((video) => video.isFiller).length;
     },
@@ -169,6 +155,10 @@ export const useLibraryStore = defineStore('library', {
     setFillerFilter(filter: FillerFilter) {
       this.fillerFilter = filter;
     },
+    setCategoryFilter(category: string | null) {
+      this.categoryFilter = category;
+      this.setSelectedFolder(null);
+    },
     setSelectedFolder(folderId: number | null) {
       this.selectedFolderId = folderId;
 
@@ -190,11 +180,11 @@ export const useLibraryStore = defineStore('library', {
         if (write.revision <= revision) recentProgress.delete(id);
       }
 
-      if (
-        this.selectedFolderId !== null &&
-        !folders.some((folder) => folder.id === this.selectedFolderId)
-      ) {
-        this.selectedFolderId = null;
+      if (this.categoryFilter !== null && !this.categoryNames.includes(this.categoryFilter)) {
+        this.categoryFilter = null;
+      }
+      if (this.selectedFolderId !== null && !this.categoryFolders.some(folder => folder.id === this.selectedFolderId)) {
+        this.setSelectedFolder(null);
       }
     },
     applySavedProgress(videoId: number, progress: SavedProgress) {
@@ -271,38 +261,64 @@ export const useLibraryStore = defineStore('library', {
       }
     },
     async importSelectedFolder() {
-      await this.runFolderOperation('Selecting a folder…', 'Unable to import folder.', async () => {
-        const result = await importFolder();
-        return result ? result.folderName + ' imported · ' + result.videoCount + ' videos' : null;
-      });
+      if (this.scanDraft || this.importProgress.active) return;
+      this.error = null;
+      try {
+        const path = await pickFolder();
+        if (!path) return;
+        const existing = this.folders.find(folder => folder.path === path);
+        this.scanDraft = [{
+          id: null, path, name: existing?.name ?? (path.split(/[\\/]/).pop() || path),
+          category: existing?.category ?? this.categoryFilter ?? '',
+        }];
+      } catch (error) {
+        this.error = getErrorMessage(error, 'Unable to select a folder.');
+      }
     },
-    async rescan(folderId: number) {
-      await this.runFolderOperation('Rescanning folder…', 'Unable to rescan folder.', async () => {
-        const result = await rescanFolder(folderId);
-        return result.folderName + ' rescanned.';
+    rescan(folderId?: number) {
+      const sources = this.folders.filter(folder => folderId === undefined || folder.id === folderId);
+      if (sources.length && !this.importProgress.active) {
+        this.scanDraft = sources.map(({ id, path, name, category }) => ({ id, path, name, category }));
+      }
+    },
+    async confirmScan(sources: ScanSource[]) {
+      this.scanDraft = null;
+      const first = sources[0];
+      if (!first) return;
+      if (first.id === null) {
+        await this.runFolderOperation('Importing folder…', 'Unable to import folder.', async () => {
+          const result = await importFolder(first.path, first.category);
+          if (this.categoryFilter !== null) this.setCategoryFilter(first.category);
+          else this.setSelectedFolder(null);
+          return result.folderName + ' imported · ' + result.videoCount + ' videos';
+        });
+        return;
+      }
+      await this.runFolderOperation('Rescanning folders…', 'Unable to rescan folders.', async () => {
+        const failures: string[] = [];
+        for (const folder of sources) {
+          if (folder.id === null) continue;
+          try {
+            await rescanFolder(folder.id, folder.category);
+            if (folder.id === this.selectedFolderId && this.categoryFilter !== null) {
+              this.categoryFilter = folder.category;
+            }
+          } catch (error) {
+            if (sources.length === 1) throw error;
+            failures.push(folder.name);
+          }
+        }
+        if (failures.length) {
+          await this.refreshLibrary();
+          throw new Error('Could not rescan ' + failures.join(', ') + '. Check the drive or relink the folder.');
+        }
+        return sources.length === 1 ? first.name + ' rescanned.' : 'Folders rescanned.';
       });
     },
     async relink(folderId: number) {
       await this.runFolderOperation('Choose the new folder location…', 'Unable to relink folder.', async () => {
         const result = await relinkFolder(folderId);
         return result ? result.folderName + ' reconnected. Watch progress kept.' : null;
-      });
-    },
-    async rescanAll() {
-      await this.runFolderOperation('Rescanning folders…', 'Unable to rescan folders.', async () => {
-        const failures: string[] = [];
-        for (const folder of this.folders) {
-          try {
-            await rescanFolder(folder.id);
-          } catch {
-            failures.push(folder.name);
-          }
-        }
-        if (failures.length > 0) {
-          await this.refreshLibrary();
-          throw new Error('Could not rescan ' + failures.join(', ') + '. Check the drive or relink the folder.');
-        }
-        return 'Folders rescanned.';
       });
     },
     async remove(folderId: number) {

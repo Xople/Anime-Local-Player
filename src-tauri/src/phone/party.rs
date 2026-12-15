@@ -1,8 +1,6 @@
 //! Only the player on this PC can request media. Online guests negotiate
 //! WebRTC through Railway and never reach a desktop HTTP listener.
-#[path = "../../../server/src/guest.rs"]
-mod guest;
-use super::{media, serve, Library};
+use super::{guest, media, serve, Library};
 use guest::{headers, Offer};
 
 const RAILWAY: &str = "https://watch-party-production-47acce26.up.railway.app";
@@ -46,6 +44,81 @@ pub struct Invitation {
 struct Pending {
     offer: Option<Offer>,
     reply: oneshot::Sender<String>,
+}
+
+// Signalling only. These rooms never create a local media server.
+#[tauri::command]
+pub fn sync_room() -> Invitation {
+    let secret = Uuid::new_v4().simple().to_string();
+    let id = guest::room_id(&secret);
+    Invitation {
+        url: format!("{RAILWAY}/{id}/join"),
+        local: String::new(),
+        svg: String::new(),
+        secret: Some(secret),
+    }
+}
+
+fn valid_sync(room: &str, sdp: &str) -> bool {
+    let mut sections = sdp.lines().filter(|line| line.starts_with("m="));
+    room.len() == 32
+        && room
+            .bytes()
+            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+        && sdp.len() <= 60000
+        && sdp.starts_with("v=0")
+        && sections
+            .next()
+            .is_some_and(|line| line.starts_with("m=application "))
+        && sections.next().is_none()
+}
+
+#[tauri::command]
+pub async fn join_sync(room: String, sdp: String) -> Result<String, String> {
+    if !valid_sync(&room, &sdp) {
+        return Err("Invalid party code or connection.".into());
+    }
+    let offer = Offer {
+        name: "Xish Sync".into(),
+        sdp,
+    };
+    let response = reqwest::Client::builder()
+        .timeout(Duration::from_secs(35))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|_| "Cannot start the connection.")?
+        .post(format!("{RAILWAY}/{room}/offer"))
+        .header("Content-Type", "application/json")
+        .body(serde_json::to_string(&offer).map_err(|_| "Invalid connection.")?)
+        .send()
+        .await
+        .map_err(|_| "Cannot reach Railway. Check your connection.")?;
+    match response.status() {
+        StatusCode::OK => {
+            let answer = response
+                .text()
+                .await
+                .map_err(|_| "No reply from the host.")?;
+            if valid_sync(&room, &answer) {
+                Ok(answer)
+            } else {
+                Err("Choose a protected Watch Party room.".into())
+            }
+        }
+        StatusCode::CONFLICT => Err("Room full or incompatible party.".into()),
+        StatusCode::GONE => Err("Room closed. Check the code with the host.".into()),
+        _ => Err("Host unavailable. Try again.".into()),
+    }
+}
+
+#[test]
+fn sync_is_data_only() {
+    let room = guest::room_id("test");
+    let sdp = "v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n";
+    assert!(valid_sync(&room, sdp));
+    assert!(!valid_sync("../offer", sdp));
+    assert!(!valid_sync(&room, &format!("{sdp}m=video 9")));
+    assert!(!valid_sync(&room, "v=0\r\nm=audio 9"));
 }
 
 type Queue = Arc<Mutex<HashMap<String, Pending>>>;
@@ -134,7 +207,7 @@ fn host_router(token: &str, library: Arc<Library>, queue: Queue, origin: HeaderV
 
 async fn room(
     app: AppHandle,
-    video_id: i64,
+    video_id: Option<i64>,
     network: Option<super::Network>,
     ready: oneshot::Sender<Result<Invitation, String>>,
     mut stop: oneshot::Receiver<()>,
@@ -143,12 +216,15 @@ async fn room(
         let library = Arc::new(Library {
             app: app.clone(),
             shows: vec![],
-            ids: [video_id].into(),
+            ids: video_id.into_iter().collect(),
             conversion: Mutex::new(None),
         });
-        media::resolve(&library, video_id, false)
-            .await
-            .map_err(|_| "This file is unavailable.")?;
+        // A URL party shares only the captured player. No library ID is authorized.
+        if let Some(id) = video_id {
+            media::resolve(&library, id, false)
+                .await
+                .map_err(|_| "This file is unavailable.")?;
+        }
         let host = TcpListener::bind("127.0.0.1:0")
             .await
             .map_err(|e| e.to_string())?;
@@ -230,7 +306,7 @@ async fn room(
 pub async fn start_party(
     app: AppHandle,
     state: tauri::State<'_, Party>,
-    video_id: i64,
+    video_id: Option<i64>,
     ip: Option<std::net::Ipv4Addr>,
 ) -> Result<Invitation, String> {
     let network = if let Some(ip) = ip {

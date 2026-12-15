@@ -88,9 +88,9 @@ watch(
           <PhPlay :size="18" weight="fill" aria-hidden="true" />
           {{ actionLabel }}
         </button>
-        <RouterLink v-if="video.watchedPercent > 0" class="button secondary" to="/continue-watching">
+        <RouterLink v-if="video.watchedPercent > 0" class="button secondary" to="/my-list">
           <PhStar :size="17" weight="light" aria-hidden="true" />
-          Open queue
+          My List
         </RouterLink>
       </div>
     </div>

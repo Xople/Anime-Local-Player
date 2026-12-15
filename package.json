@@ -1,7 +1,7 @@
 {
   "name": "local-watch-library",
   "private": true,
-  "version": "0.6.0",
+  "version": "0.6.7",
   "type": "module",
   "description": "Xish Play desktop player for movies, series, and personal videos.",
   "scripts": {
@@ -13,7 +13,9 @@
   "dependencies": {
     "@phosphor-icons/vue": "^2.2.1",
     "@tauri-apps/api": "^2.0.0",
+    "hls.js": "^1.7.5",
     "pinia": "^3.0.0",
+    "shaka-player": "^5.3.8",
     "vue": "^3.5.13",
     "vue-router": "^4.5.0"
   },

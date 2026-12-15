@@ -67,6 +67,7 @@ pub struct LibraryFolder {
     pub id: i64,
     pub path: String,
     pub name: String,
+    pub category: String,
     pub is_active: bool,
     pub last_scanned_at: Option<String>,
     pub created_at: String,
@@ -151,17 +152,22 @@ pub async fn scan_folder(folder_path: String) -> Result<ScanFolderResult, String
 pub async fn import_folder(
     app: AppHandle,
     folder_path: String,
+    category: Option<String>,
 ) -> Result<ImportFolderResult, String> {
     spawn_blocking(move || {
         let scan_result = scan_folder_path(&folder_path, Some(&app))?;
-        finalize_folder_import(app, scan_result, ScanTarget::Import)
+        finalize_folder_import(app, scan_result, ScanTarget::Import, category)
     })
     .await
     .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
-pub async fn rescan_folder(app: AppHandle, folder_id: i64) -> Result<ImportFolderResult, String> {
+pub async fn rescan_folder(
+    app: AppHandle,
+    folder_id: i64,
+    category: Option<String>,
+) -> Result<ImportFolderResult, String> {
     spawn_blocking(move || {
         let previous_path = load_folder_path(&db::connect(&app)?, folder_id)?;
         let scan_result = scan_folder_path(&previous_path, Some(&app))?;
@@ -172,6 +178,7 @@ pub async fn rescan_folder(app: AppHandle, folder_id: i64) -> Result<ImportFolde
                 folder_id,
                 previous_path,
             },
+            category,
         )
     })
     .await
@@ -194,6 +201,7 @@ pub async fn relink_folder(
                 folder_id,
                 previous_path,
             },
+            None,
         )
     })
     .await
@@ -307,6 +315,7 @@ fn finalize_folder_import(
     app: AppHandle,
     scan_result: ScanFolderResult,
     target: ScanTarget,
+    category: Option<String>,
 ) -> Result<ImportFolderResult, String> {
     emit_import_progress(
         Some(&app),
@@ -322,7 +331,13 @@ fn finalize_folder_import(
         },
     );
     let mut connection = db::connect(&app)?;
-    let folder_id = persist_scan_result(&mut connection, &scan_result, Some(&app), target)?;
+    let folder_id = persist_scan_result(
+        &mut connection,
+        &scan_result,
+        Some(&app),
+        target,
+        category.as_deref(),
+    )?;
     let result = ImportFolderResult {
         folder_id,
         folder_path: scan_result.folder_path.clone(),
@@ -345,7 +360,7 @@ fn get_folders_blocking(app: &AppHandle) -> Result<Vec<LibraryFolder>, String> {
     let mut statement = connection
         .prepare_cached(
             "
-            SELECT id, path, name, is_active, last_scanned_at, created_at, updated_at
+            SELECT id, path, name, is_active, last_scanned_at, created_at, updated_at, category
             FROM folders
             ORDER BY name COLLATE NOCASE ASC
             ",
@@ -362,6 +377,7 @@ fn get_folders_blocking(app: &AppHandle) -> Result<Vec<LibraryFolder>, String> {
                 last_scanned_at: row.get(4)?,
                 created_at: row.get(5)?,
                 updated_at: row.get(6)?,
+                category: row.get(7)?,
             })
         })
         .map_err(|error| format!("Unable to read folders: {error}"))?
@@ -597,7 +613,13 @@ fn persist_scan_result(
     scan_result: &ScanFolderResult,
     app: Option<&AppHandle>,
     target: ScanTarget,
+    category: Option<&str>,
 ) -> Result<i64, String> {
+    let category = category.map(str::trim);
+    if category.is_some_and(|name| name.chars().count() > 40 || name.chars().any(char::is_control))
+    {
+        return Err("Use a category of up to 40 characters.".into());
+    }
     let transaction = connection
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(|error| format!("Unable to start folder transaction: {error}"))?;
@@ -647,6 +669,15 @@ fn persist_scan_result(
         }
     };
 
+    // Omit to preserve the label on relink or reimport. An empty string clears it.
+    if let Some(name) = category {
+        transaction
+            .execute(
+                "UPDATE folders SET category = ?1 WHERE id = ?2",
+                params![name, folder_id],
+            )
+            .map_err(|e| format!("Unable to save category: {e}"))?;
+    }
     transaction
         .execute(
             "UPDATE videos SET is_missing = 1, updated_at = CURRENT_TIMESTAMP WHERE folder_id = ?1",
@@ -1059,6 +1090,37 @@ mod tests {
     }
 
     #[test]
+    fn category_follows_the_folder_across_scans() {
+        let root = tempfile::tempdir().unwrap();
+        let scan = scan_folder_path(&root.path().to_string_lossy(), None).unwrap();
+        let mut db = Connection::open_in_memory().unwrap();
+        crate::db::run_migrations(&db).unwrap();
+        let folder_id =
+            persist_scan_result(&mut db, &scan, None, ScanTarget::Import, Some(" Anime ")).unwrap();
+        let target = || ScanTarget::Rescan {
+            folder_id,
+            previous_path: scan.folder_path.clone(),
+        };
+        let read = |db: &Connection| {
+            db.query_row(
+                "SELECT category FROM folders WHERE id=?1",
+                [folder_id],
+                |row| row.get::<_, String>(0),
+            )
+            .unwrap()
+        };
+        assert_eq!(read(&db), "Anime");
+        persist_scan_result(&mut db, &scan, None, target(), Some("Concerts")).unwrap();
+        persist_scan_result(&mut db, &scan, None, ScanTarget::Import, None).unwrap();
+        assert!(
+            persist_scan_result(&mut db, &scan, None, target(), Some(&"x".repeat(41))).is_err()
+        );
+        assert_eq!(read(&db), "Concerts");
+        persist_scan_result(&mut db, &scan, None, target(), Some("")).unwrap();
+        assert_eq!(read(&db), "");
+    }
+
+    #[test]
     fn persist_scan_result_uses_one_transaction_and_reports_pending_thumbnails() {
         let root = create_temp_dir("persist");
         fs::create_dir_all(&root).expect("scan root should exist");
@@ -1073,9 +1135,14 @@ mod tests {
         let mut connection = Connection::open_in_memory().expect("in-memory database should open");
         db::run_migrations(&mut connection).expect("migrations should run");
 
-        let folder_id =
-            persist_scan_result(&mut connection, &scan_result, None, ScanTarget::Import)
-                .expect("scan result should persist");
+        let folder_id = persist_scan_result(
+            &mut connection,
+            &scan_result,
+            None,
+            ScanTarget::Import,
+            None,
+        )
+        .expect("scan result should persist");
         let stored_count: i64 = connection
             .query_row(
                 "SELECT COUNT(*) FROM videos WHERE folder_id = ?1",
@@ -1109,16 +1176,28 @@ mod tests {
         let mut connection = Connection::open_in_memory().expect("in-memory database should open");
         db::run_migrations(&mut connection).expect("migrations should run");
 
-        persist_scan_result(&mut connection, &scan_result, None, ScanTarget::Import)
-            .expect("initial scan should persist");
+        persist_scan_result(
+            &mut connection,
+            &scan_result,
+            None,
+            ScanTarget::Import,
+            None,
+        )
+        .expect("initial scan should persist");
 
         // Simulate offline rescan where filler_matched is false
         scan_result.videos[0].is_filler = false;
         scan_result.videos[0].filler_type = None;
         scan_result.videos[0].filler_matched = false;
 
-        persist_scan_result(&mut connection, &scan_result, None, ScanTarget::Import)
-            .expect("offline rescan should persist");
+        persist_scan_result(
+            &mut connection,
+            &scan_result,
+            None,
+            ScanTarget::Import,
+            None,
+        )
+        .expect("offline rescan should persist");
 
         let (ep_num, is_filler, filler_type): (Option<i64>, i64, Option<String>) = connection
             .query_row(
@@ -1149,7 +1228,9 @@ mod tests {
         let mut db = Connection::open_in_memory().unwrap();
         db::run_migrations(&db).unwrap();
         let initial = scan_folder_path(&path_to_string(&previous), None).unwrap();
-        let folder_id = persist_scan_result(&mut db, &initial, None, ScanTarget::Import).unwrap();
+        let folder_id =
+            persist_scan_result(&mut db, &initial, None, ScanTarget::Import, Some("Movies"))
+                .unwrap();
         let video_id: i64 = db
             .query_row(
                 "SELECT id FROM videos WHERE episode_number = 1",
@@ -1168,7 +1249,7 @@ mod tests {
             folder_id,
             previous_path: initial.folder_path.clone(),
         };
-        assert!(persist_scan_result(&mut db, &wrong, None, target()).is_err());
+        assert!(persist_scan_result(&mut db, &wrong, None, target(), None).is_err());
         assert_eq!(
             load_folder_path(&db, folder_id).unwrap(),
             initial.folder_path
@@ -1178,8 +1259,17 @@ mod tests {
         fs::remove_file(moved.join("Season 1/02.mkv")).unwrap();
         let scan = scan_folder_path(&path_to_string(&moved), None).unwrap();
         assert_eq!(
-            persist_scan_result(&mut db, &scan, None, target()).unwrap(),
+            persist_scan_result(&mut db, &scan, None, target(), None).unwrap(),
             folder_id
+        );
+        assert_eq!(
+            db.query_row(
+                "SELECT category FROM folders WHERE id=?1",
+                [folder_id],
+                |row| row.get::<_, String>(0)
+            )
+            .unwrap(),
+            "Movies"
         );
         let (file_path, position): (String, f64) = db.query_row(
             "SELECT file_path, last_position FROM videos JOIN watch_progress ON videos.id = video_id WHERE videos.id = ?1",

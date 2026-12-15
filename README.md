@@ -4,17 +4,24 @@ Local-first desktop watch library for movies, series, and personal videos stored
 computer. The app uses Tauri v2, Vue 3, TypeScript, Pinia, SQLite, Rust
 commands, and external player playback.
 
-Playback and watch history use local files. The optional filler lookup runs in
+Watch history is kept for imported files. URL sessions are temporary. The optional filler lookup runs in
 the background after import or rescan. The app leaves original media files on disk.
 
 ## Features
 
 - Import a local folder with a native folder picker.
+- Choose a category for each source during import or rescan. Use **+ New category…**
+  to create a label, or **Uncategorized** to clear it. The category applies to all
+  subfolders. **Rescan all** lets you review every source in one dialog.
+- Select a category above the featured title in Library to update the banner,
+  counts, and collection. Scroll horizontally or use the arrows to see more.
+  The selection follows you to Folders and works with search. Choose
+  **All categories** to see everything again.
 - Recursively scan `.mp4`, `.mkv`, `.avi`, `.mov`, `.webm`, `.m4v`, `.flv`, and
   `.wmv` files.
 - Store folders, videos, settings, watch progress, and generated thumbnails in
   local SQLite app data.
-- Browse movies, series, and personal videos in a light or dark catalog with a featured title,
+- Browse movies, series, and personal videos in a dark catalog with a featured title,
   searchable series, and season-by-season episode lists. Add a `poster.jpg`,
   `poster.jpeg`, `poster.png`, or `poster.webp` next to a series' season folders
   to use it as local artwork.
@@ -26,7 +33,9 @@ the background after import or rescan. The app leaves original media files on di
 - Poll mpv IPC for `time-pos`, `duration`, and pause state.
 - Save mpv progress every 15 seconds by default, record the last sampled
   position when playback stops, and auto-mark Finished.
-- Show unfinished videos on Continue Watching.
+- Browse Folders by category, open a folder, or search all videos. In progress shows unfinished videos.
+- Bookmark films and series in My List. Bookmarks are stored on this device.
+- The desktop interface uses a dark theme and the Xish rabbit play icon.
 - Track the active mpv session with a now-playing bar and stop control.
 - Suggest the next episode in the same series in season and episode order.
   Settings can skip episodes already labeled as filler.
@@ -34,9 +43,79 @@ the background after import or rescan. The app leaves original media files on di
   relocated collection. Pick the folder with the same files and relative
   subfolders to preserve their watch progress.
 
+## Stream a video URL
+
+Choose **Open URL** (the link icon in a narrow window), then **Watch solo**
+or **Watch Party**. Paste a direct link from a trusted source. For a party,
+choose a connection and optionally enter a room title before creating the invite.
+The **Video URL** button in the local Watch Party picker opens the same setup.
+
+- Use direct HTTP(S) MP4 or WebM files with codecs supported by WebView2.
+  Seeking depends on the source server accepting byte ranges. A temporary
+  loopback endpoint reads just the selected file and follows same-origin
+  redirects. For a redirect to another site, paste the final video URL.
+- HLS playlists ending in `.m3u8` play via hls.js. Use HTTPS and a source that
+  allows cross-origin access to its playlist and segments. Live streams
+  may limit seeking.
+- Use the separate **DRM** tab for protected video. Regular streaming expects a media link. The player
+  does not save the URL in the library or write local viewing progress.
+  The host sends the selected room title and the WebRTC feed to guests.
+  The source URL is not included in the invitation.
+
+## Protected playback on Windows
+
+Open **Open URL → DRM** in Xish Play. Protected media stays separate from
+media sharing, download routes and local watch history.
+
+- **Netflix** opens the official site in a separate Xish Play window. Leave
+  the field blank or enter a Netflix title or watch link. Sign in directly
+  at Netflix. The provider window uses a separate WebView2 profile, and
+  sign-in may persist. Sign out on the site when using a shared PC.
+  Only the main window can run Xish Play commands. Netflix may restrict
+  playback in embedded browsers even if the device supports DRM.
+- **Widevine** and **PlayReady** use the installed WebView2 runtime and
+  [Shaka Player](https://shaka-project.github.io/shaka-player/docs/api/tutorial-drm-config.html).
+  Paste an authorized HTTPS DASH manifest or an HLS playlist ending in
+  `.m3u8`, plus its matching HTTPS license URL. Both the stream and license
+  service must permit cross-origin access. Custom sign-in flows, extra
+  authorization headers and offline licenses are outside this mode.
+- **Use test links** fills public development examples from the
+  [Shaka demo catalog](https://github.com/shaka-project/shaka-player/blob/main/demo/common/assets.js)
+  and [Microsoft PlayReady](https://learn.microsoft.com/en-us/playready/advanced/testcontent/playready-2x-test-content).
+  Select **Play protected video** to contact those services. Detection checks
+  key system availability. A usable license, codec and compatible display are
+  still required for each title.
+
+### Protected Watch Party (experimental, Windows 0.6.7+)
+
+Each participant needs Xish Play and individual playback access. On **Open URL → DRM**:
+
+1. For Netflix, select **Create party** or **Join with code** before opening
+   Netflix. Sign in separately and play the same episode. Guests can click
+   **Open host’s episode on Netflix** once the host starts watching.
+   Only standard video controls on a Netflix watch page are supported.
+   Ads, different edits, unavailable titles or site restrictions can prevent sync.
+2. For Widevine or PlayReady, each person starts the same licensed video
+   first, then creates or joins a party below the player. The manifest
+   origin and path must match. Query parameters can differ.
+3. The host sends the XISH code privately to up to four guests. Keep the
+   party dialog open. The host controls play, pause, seeking and speed.
+   Guests may need to press play once. Use End party or Leave party to stop sync.
+
+Railway exchanges connection information. The WebRTC data channel carries
+timing and a Netflix episode ID or a per-room hash of the manifest path and
+origin. No media, license links, account data or subtitles are forwarded.
+Peers may see each other's IP addresses. Direct connections can fail on
+restricted networks. Live streams and phone/browser guests are unsupported
+in this mode. Sync is approximate and can drift during buffering.
+
 ## Watch Party (preview)
 
-1. Open a film or series in **Library**, click **Watch Party** and select a video.
+1. Click **Watch Party** in **Folders** or on a film or series in **Library**.
+   Folders uses the current source and filters and skips missing files.
+   Search by title, series, or episode and check the thumbnail. Choose
+   **Preview · 8s** for a silent local clip made with FFmpeg. Previewing
+   keeps watch progress unchanged and does not create a room.
 2. Choose **Internet · Railway** for a public invitation or **Local** for a
    private network. Create the room and share its QR code or link only with
    people you trust. Anyone with the link can join while the room is open.
@@ -81,6 +160,12 @@ on port 8080 or set `PORT` to override the port. Railway builds from `/server`
 on `main` with the watch path `/server/**` and health check path `/health`.
 
 ## Watch on phone
+
+For fullscreen subtitles on the phone player or as a Watch Party guest,
+enable subtitles and tap **Layar penuh** below the video. Xish Play requests
+hidden browser navigation or uses native video fullscreen on iPhone. Exit
+with the system player controls or **Kembali**. If the browser disallows
+fullscreen, the player fills the visible page and browser bars may remain.
 
 1. Connect the PC and phone to the same private IPv4 network. The PC can use Ethernet.
 2. Open **Watch on phone**, choose the network, and select **Start sharing**.

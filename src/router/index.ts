@@ -1,6 +1,6 @@
 import { createRouter, createWebHashHistory, type RouteRecordRaw } from 'vue-router';
 
-import ContinueWatchingPage from '@/pages/ContinueWatchingPage.vue';
+import MyListPage from '@/pages/MyListPage.vue';
 import FoldersPage from '@/pages/FoldersPage.vue';
 import LibraryPage from '@/pages/LibraryPage.vue';
 import SeriesPage from '@/pages/SeriesPage.vue';
@@ -28,8 +28,12 @@ const routes: RouteRecordRaw[] = [
   },
   {
     path: '/continue-watching',
-    name: 'continue-watching',
-    component: ContinueWatchingPage,
+    redirect: '/my-list',
+  },
+  {
+    path: '/my-list',
+    name: 'my-list',
+    component: MyListPage,
   },
   {
     path: '/settings',
@@ -41,4 +45,5 @@ const routes: RouteRecordRaw[] = [
 export const router = createRouter({
   history: createWebHashHistory(),
   routes,
+  scrollBehavior: (_, __, saved) => saved ?? { top: 0 },
 });

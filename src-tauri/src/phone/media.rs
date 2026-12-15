@@ -38,7 +38,10 @@ pub(super) async fn resolve(
     if !library.ids.contains(&id) {
         return Err(StatusCode::NOT_FOUND);
     }
-    let app = library.app.clone();
+    resolve_file(library.app.clone(), id, frame).await
+}
+
+async fn resolve_file(app: tauri::AppHandle, id: i64, frame: bool) -> Result<PathBuf, StatusCode> {
     tokio::task::spawn_blocking(move || {
         let connection = db::connect(&app).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
         let (file, folder, thumbnail): (String, String, Option<String>) = connection
@@ -161,6 +164,63 @@ fn ffmpeg(source: &FilePath) -> Command {
     let mut command = Command::from(command);
     command.kill_on_drop(true);
     command
+}
+
+// Return a short, silent clip to the desktop only. Previewing never opens a
+// listener, creates a room, changes playback progress, or writes a video file.
+#[tauri::command]
+pub async fn preview_episode(
+    app: tauri::AppHandle,
+    video_id: i64,
+) -> Result<tauri::ipc::Response, String> {
+    static PREVIEWS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
+    let _permit = PREVIEWS
+        .try_acquire()
+        .map_err(|_| "Another preview is loading. Try again in a moment.")?;
+    let source = resolve_file(app, video_id, false)
+        .await
+        .map_err(|_| "This video is unavailable.")?;
+    let mut command = ffmpeg(&source);
+    command.args([
+        "-map",
+        "0:V:0",
+        "-an",
+        "-sn",
+        "-dn",
+        "-map_metadata",
+        "-1",
+        "-t",
+        "8",
+        "-vf",
+        "fps=20,scale=640:360:force_original_aspect_ratio=decrease:force_divisible_by=2",
+        "-c:v",
+        "libx264",
+        "-threads",
+        "2",
+        "-preset",
+        "veryfast",
+        "-crf",
+        "25",
+        "-pix_fmt",
+        "yuv420p",
+        "-g",
+        "40",
+        "-movflags",
+        "frag_keyframe+empty_moov+default_base_moof",
+        "-fs",
+        "3000000",
+        "-f",
+        "mp4",
+        "pipe:1",
+    ]);
+    let clip = tokio::time::timeout(Duration::from_secs(20), command.output())
+        .await
+        .map_err(|_| "Preview timed out. You can still start a party.")?
+        .map_err(|_| "Install FFmpeg to play video previews.")?;
+    if !clip.status.success() || clip.stdout.is_empty() {
+        return Err("Could not preview this video.".into());
+    }
+    Ok(tauri::ipc::Response::new(clip.stdout))
 }
 
 #[derive(Deserialize)]

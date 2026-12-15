@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted } from 'vue';
 
+import ScanDialog from './components/library/ScanDialog.vue';
 import AppTopNav from './components/layout/AppTopNav.vue';
 import NextEpisodeOverlay from './components/playback/NextEpisodeOverlay.vue';
 import NowPlayingBar from './components/playback/NowPlayingBar.vue';
@@ -9,6 +10,7 @@ import { useLibraryStore } from './stores/libraryStore';
 import type { ImportProgressPayload } from './types/library';
 import type { SavedProgress } from './types/playback';
 
+const libraryStore = useLibraryStore();
 let stopListening: (() => void) | undefined;
 
 onMounted(async () => {
@@ -18,7 +20,6 @@ onMounted(async () => {
 
   try {
     const { listen } = await import('@tauri-apps/api/event');
-    const libraryStore = useLibraryStore();
 
     stopListening = await listen('library-import-progress', ({ payload }) => {
       libraryStore.setImportProgress(payload as ImportProgressPayload);
@@ -58,6 +59,7 @@ onBeforeUnmount(() => {
       <RouterView />
     </main>
 
+    <ScanDialog v-if="libraryStore.scanDraft" :sources="libraryStore.scanDraft" />
     <NowPlayingBar />
     <NextEpisodeOverlay />
   </div>

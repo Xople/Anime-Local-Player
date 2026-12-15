@@ -127,6 +127,8 @@ function openSeries(series) {
 }
 
 function resetPlayer() {
+  playerScreen.exit();
+  element('cue').textContent = '';
   checkpoint();
   generation++;
   preparing?.abort();
@@ -254,11 +256,30 @@ element('compatibility').onclick = () => {
   checkpoint();
   play(episode, true, true);
 };
+function renderCaptions() {
+  const track = video.querySelector('track')?.track;
+  const overlay = element('cue');
+  if (!track || !captionsEnabled) {
+    if (track) track.mode = 'disabled';
+    overlay.textContent = '';
+    return;
+  }
+  // Keep cues timed by the media element even when the browser cannot
+  // composite native captions over fullscreen video.
+  const mode = playerScreen.expanded ? 'hidden' : 'showing';
+  if (track.mode !== mode) track.mode = mode;
+  const active = playerScreen.expanded ? track.activeCues : null;
+  overlay.textContent = active ? Array.from(active, cue =>
+    cue.getCueAsHTML?.().textContent ?? cue.text).join('\n') : '';
+}
+video.addEventListener('screenmode', renderCaptions);
+video.addEventListener('seeked', () => { if (playerScreen.expanded) renderCaptions(); });
+
 function updateCaptions() {
   const current = video.querySelector('track');
   captions.disabled = false;
   if (!captionsEnabled || current) {
-    if (current) current.track.mode = captionsEnabled ? 'showing' : 'disabled';
+    renderCaptions();
     captions.setAttribute('aria-pressed', String(captionsEnabled));
     captions.textContent = captionsEnabled ? 'Subtitle aktif' : 'Subtitle mati';
     return;
@@ -274,18 +295,21 @@ function updateCaptions() {
   const unavailable = () => {
     if (!track.isConnected) return;
     track.remove();
+    element('cue').textContent = '';
     captions.disabled = false;
     captions.textContent = 'Subtitle tidak tersedia · Coba lagi';
   };
   track.onerror = unavailable;
   track.onload = () => {
     if (!track.isConnected) return;
-    track.track.mode = 'showing';
     if (!track.track.cues?.length) return unavailable();
     updateCaptions();
   };
   video.append(track);
-  track.track.mode = 'showing';
+  track.track.oncuechange = () => {
+    if (track.isConnected && playerScreen.expanded) renderCaptions();
+  };
+  renderCaptions();
 }
 captions.onclick = () => {
   captionsEnabled = captions.getAttribute('aria-pressed') !== 'true';

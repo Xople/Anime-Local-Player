@@ -1,4 +1,5 @@
 pub mod artwork;
 pub mod playback;
+pub mod provider;
 pub mod scanner;
 pub mod settings;

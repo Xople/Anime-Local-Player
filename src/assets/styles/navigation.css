@@ -14,11 +14,13 @@
   display: grid;
   width: min(100%, var(--page-width));
   height: 100%;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 20px;
   margin: 0 auto;
 }
+
+.top-media-actions { display: flex; gap: 8px; }
 
 .top-brand {
   display: inline-flex;
@@ -155,6 +157,13 @@
   font-size: 14px;
 }
 
+@media (min-width: 861px) {
+  .app-shell:not(:has(.now-playing-bar)) .app-notification {
+    top: auto;
+    bottom: 20px;
+  }
+}
+
 .notification-close {
   display: grid;
   width: 28px;
@@ -180,37 +189,6 @@
 .notification-leave-to {
   opacity: 0;
   transform: translateY(-8px);
-}
-
-.theme-toggle {
-  display: inline-flex;
-  min-width: 126px;
-  min-height: 40px;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 0 12px;
-  color: var(--muted);
-  background: transparent;
-  border: 1px solid var(--control);
-  border-radius: var(--radius-control);
-  font-size: 14px;
-  font-weight: 500;
-  transition:
-    color var(--motion-fast),
-    border-color var(--motion-fast),
-    background-color var(--motion-fast);
-}
-
-.theme-toggle:hover {
-  color: var(--text);
-  background: var(--surface-raised);
-  border-color: var(--control-hover);
-}
-
-@media (max-width: 1150px) {
-  .theme-toggle { min-width: 40px; padding: 0; }
-  .theme-toggle span { display: none; }
 }
 
 .app-bottom-nav {

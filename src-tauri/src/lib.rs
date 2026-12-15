@@ -6,7 +6,7 @@ mod phone;
 mod process;
 mod thumbnails;
 
-use phone::party;
+use phone::{party, stream};
 use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -15,15 +15,30 @@ pub fn run() {
         .manage(mpv::controller::PlaybackSessions::default())
         .manage(phone::Sharing::default())
         .manage(party::Party::default())
+        .manage(stream::Stream::default())
         .on_window_event(|window, event| {
             if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+                if let Some(provider) = window
+                    .app_handle()
+                    .get_webview_window(commands::provider::PROVIDER_WINDOW)
+                {
+                    let _ = provider.destroy();
+                }
                 let _ = tauri::async_runtime::block_on(phone::stop_phone(window.state()));
+                let _ = tauri::async_runtime::block_on(stream::stop_stream(window.state()));
                 let _ = tauri::async_runtime::block_on(party::stop_party(window.state()));
             }
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(main_only(tauri::generate_handler![
+            commands::provider::open_netflix,
+            commands::provider::netflix_playback,
+            party::sync_room,
+            party::join_sync,
+            stream::start_stream,
+            stream::stop_stream,
             party::start_party,
             party::stop_party,
+            phone::media::preview_episode,
             phone::phone_networks,
             phone::phone_status,
             phone::start_phone,
@@ -48,7 +63,21 @@ pub fn run() {
             commands::playback::save_progress,
             commands::playback::reset_progress,
             commands::playback::mark_finished,
-        ])
+        ]))
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+fn main_only<R: tauri::Runtime>(
+    handler: impl Fn(tauri::ipc::Invoke<R>) -> bool,
+) -> impl Fn(tauri::ipc::Invoke<R>) -> bool {
+    move |invoke| {
+        if invoke.message.webview().label() != "main" {
+            invoke
+                .resolver
+                .reject("Desktop commands are only available in the main window.");
+            return true;
+        }
+        handler(invoke)
+    }
 }

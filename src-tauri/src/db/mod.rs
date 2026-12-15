@@ -56,6 +56,26 @@ pub fn run_migrations(connection: &Connection) -> Result<(), String> {
     connection
         .execute_batch(CREATE_FOLDERS_TABLE)
         .map_err(|error| format!("Unable to create folders table: {error}"))?;
+    // Library reads can open multiple connections at startup. Recheck under
+    // a write lock if this database predates folder categories.
+    if connection
+        .prepare("SELECT category FROM folders LIMIT 0")
+        .is_err()
+    {
+        let tx = rusqlite::Transaction::new_unchecked(
+            connection,
+            rusqlite::TransactionBehavior::Immediate,
+        )
+        .map_err(|e| e.to_string())?;
+        if tx.prepare("SELECT category FROM folders LIMIT 0").is_err() {
+            tx.execute(
+                "ALTER TABLE folders ADD COLUMN category TEXT NOT NULL DEFAULT ''",
+                [],
+            )
+            .map_err(|e| format!("Unable to add folder categories: {e}"))?;
+        }
+        tx.commit().map_err(|e| e.to_string())?;
+    }
     connection
         .execute_batch(CREATE_VIDEOS_TABLE)
         .map_err(|error| format!("Unable to create videos table: {error}"))?;
@@ -108,13 +128,22 @@ fn ensure_videos_columns(connection: &Connection) -> Result<(), String> {
     };
 
     let required_columns = [
-        ("thumbnail_path", "ALTER TABLE videos ADD COLUMN thumbnail_path TEXT"),
-        ("episode_number", "ALTER TABLE videos ADD COLUMN episode_number INTEGER"),
+        (
+            "thumbnail_path",
+            "ALTER TABLE videos ADD COLUMN thumbnail_path TEXT",
+        ),
+        (
+            "episode_number",
+            "ALTER TABLE videos ADD COLUMN episode_number INTEGER",
+        ),
         (
             "is_filler",
             "ALTER TABLE videos ADD COLUMN is_filler INTEGER NOT NULL DEFAULT 0",
         ),
-        ("filler_type", "ALTER TABLE videos ADD COLUMN filler_type TEXT"),
+        (
+            "filler_type",
+            "ALTER TABLE videos ADD COLUMN filler_type TEXT",
+        ),
     ];
 
     for (column_name, sql) in required_columns {
@@ -134,4 +163,31 @@ fn fallback_data_dir() -> Result<PathBuf, String> {
         .ok_or_else(|| "Unable to resolve OS data directory.".to_string())?;
 
     Ok(base.join("Local Watch Library"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn existing_folders_start_uncategorized_and_migration_is_repeatable() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            "CREATE TABLE folders (id INTEGER PRIMARY KEY, path TEXT, name TEXT);
+            INSERT INTO folders VALUES (42, '/local', 'Old library');",
+        )
+        .unwrap();
+        run_migrations(&db).unwrap();
+        let category = || {
+            db.query_row("SELECT category FROM folders WHERE id=42", [], |r| {
+                r.get::<_, String>(0)
+            })
+            .unwrap()
+        };
+        assert_eq!(category(), "");
+        db.execute("UPDATE folders SET category='Anime'", [])
+            .unwrap();
+        run_migrations(&db).unwrap();
+        assert_eq!(category(), "Anime");
+    }
 }

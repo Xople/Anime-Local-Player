@@ -7,16 +7,14 @@ import {
   PhFolder,
   PhGearSix,
   PhListBullets,
-  PhMoon,
-  PhPlayCircle,
-  PhSun,
+  PhBookmarkSimple,
   PhX,
 } from '@phosphor-icons/vue';
 
 import appIconUrl from '@/assets/images/app-icon.png';
+import WatchParty from '@/components/playback/WatchParty.vue';
 import PhoneSharing from './PhoneSharing.vue';
 import { useLibraryStore } from '@/stores/libraryStore';
-import { useThemeStore } from '@/stores/themeStore';
 
 interface NavItem {
   label: string;
@@ -26,9 +24,7 @@ interface NavItem {
 }
 
 const route = useRoute();
-const themeStore = useThemeStore();
 const libraryStore = useLibraryStore();
-const { isDark, label } = storeToRefs(themeStore);
 const { importProgress, notification } = storeToRefs(libraryStore);
 const notificationTimer = ref<number>();
 
@@ -46,10 +42,10 @@ const navItems: NavItem[] = [
     icon: PhFolder,
   },
   {
-    label: 'Continue Watching',
-    shortLabel: 'Continue',
-    to: '/continue-watching',
-    icon: PhPlayCircle,
+    label: 'My List',
+    shortLabel: 'My List',
+    to: '/my-list',
+    icon: PhBookmarkSimple,
   },
   {
     label: 'Settings',
@@ -122,11 +118,10 @@ onBeforeUnmount(() => {
         <strong v-if="importPercent !== null">{{ importPercent }}%</strong>
       </div>
 
-      <PhoneSharing />
-      <button class="theme-toggle" type="button" :aria-label="label" @click="themeStore.toggleMode()">
-        <component :is="isDark ? PhSun : PhMoon" :size="17" weight="light" aria-hidden="true" />
-        <span>{{ label }}</span>
-      </button>
+      <div class="top-media-actions">
+        <WatchParty url-only />
+        <PhoneSharing />
+      </div>
     </div>
   </header>
 

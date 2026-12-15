@@ -92,33 +92,3 @@
   color: var(--text);
   background: var(--ground);
 }
-
-:root[data-theme="light"] {
-  color-scheme: light;
-
-  --ground: #f5f5f7;
-  --surface: #ffffff;
-  --surface-raised: #ececef;
-  --surface-hover: #e0e0e5;
-  --overlay: rgb(10 10 13 / 72%);
-
-  --text: #121216;
-  --muted: #55565d;
-  --faint: #67686f;
-
-  --brand: #d20d17;
-  --brand-hover: #b80a13;
-  --brand-soft: #ffe3e5;
-  --primary: #121216;
-  --primary-hover: #2b2b32;
-  --primary-ink: #ffffff;
-
-  --rule: #dedee3;
-  --control: #d3d3da;
-  --control-hover: #c0c0c8;
-  --focus: #121216;
-
-  --success: #1d7a4a;
-  --warning: #8a5b12;
-  --danger: #a51d28;
-}
