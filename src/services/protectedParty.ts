@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import type { PartyRoom, Control } from './partyRoom';
 import { clockChannel, gatherIce, hostConnections, iceServers, type PartyInvite } from './watchParty';
 
 interface Playback {
@@ -10,6 +11,7 @@ interface Playback {
 }
 
 interface Options {
+  session: PartyRoom;
   signal: AbortSignal;
   video?: HTMLVideoElement;
   manifest?: URL;
@@ -58,27 +60,34 @@ const waiting = (video?: HTMLVideoElement) => video
   ? 'Waiting for a video with a fixed duration.'
   : 'Open Netflix and play an episode in Xish Play.';
 
-export async function createParty(opts: Options, advertise: (code: string, guests: number) => void) {
+export async function createParty(opts: Options) {
   const { signal, status, video } = opts;
   const invite = await invoke<PartyInvite>('sync_room');
   const room = new URL(invite.url).pathname.split('/')[1]!;
   const episode = await fingerprint(room, opts.manifest);
   if (signal.aborted) return;
-  let count = 0;
-  let available = false;
+  const connection = hostConnections(invite, null, opts.session, opts.failure);
   let busy = false;
-  const connection = hostConnections(invite, null, guests => {
-    count = guests.length;
-    advertise(available ? 'XISH-' + room : '', count);
-  }, opts.failure, online => {
-    available = online;
-    advertise(online ? 'XISH-' + room : '', count);
-  });
+  let requested: Control | undefined;
+  opts.session.onControl = command => {
+    requested = command;
+    void broadcast();
+  };
   async function broadcast() {
     if (busy || signal.aborted) return;
     busy = true;
     try {
-      const state = await playback(video, episode, null);
+      let state = await playback(video, episode, null);
+      if (signal.aborted) return;
+      const command = requested;
+      requested = undefined;
+      if (state && valid(state) && command && command.episode === state.episode) {
+        const target = { ...state };
+        if (command.action === 'seek' && command.time !== undefined && command.time <= state.duration) {
+          target.time = command.time;
+        } else if (command.action !== 'seek') target.paused = command.action === 'pause';
+        state = await playback(video, episode, target);
+      }
       if (signal.aborted) return;
       const ready = state && valid(state) ? state : null;
       connection.send(JSON.stringify(ready));
@@ -101,13 +110,14 @@ export async function createParty(opts: Options, advertise: (code: string, guest
   void broadcast();
 }
 
-export async function followParty(opts: Options, room: string, suggest: (episode: string) => void) {
+export async function followParty(opts: Options, room: string, ticket: string, name: string, suggest: (episode: string) => void) {
   const { signal, status, failure, video } = opts;
   const episode = await fingerprint(room, opts.manifest);
   if (signal.aborted) return;
   const peer = new RTCPeerConnection({ iceServers });
   const channel = peer.createDataChannel(clockChannel);
   let busy = false;
+  opts.session.follow(channel);
   let timer = 0;
   const timeout = (ms: number) => {
     clearTimeout(timer);
@@ -118,13 +128,15 @@ export async function followParty(opts: Options, room: string, suggest: (episode
     channel.close();
     peer.close();
   }, { once: true });
+  channel.onopen = () => { if (!signal.aborted) opts.session.state.online = true; };
   channel.onclose = () => { if (!signal.aborted) failure('Party ended or connection lost.'); };
   channel.onmessage = async ({ data }) => {
-    if (signal.aborted || busy || typeof data !== 'string' || data.length > 512) return;
+    if (signal.aborted || opts.session.receive(data) || busy || typeof data !== 'string' || data.length > 512) return;
     let target: Playback | null;
     try { target = JSON.parse(data); } catch { return; }
     if (target !== null && !valid(target)) return;
     timeout(15000);
+    opts.session.state.clock = target;
     if (!target) {
       suggest('');
       return status('Waiting for the host to open a video.');
@@ -150,10 +162,11 @@ export async function followParty(opts: Options, room: string, suggest: (episode
       }
     } finally { busy = false; }
   };
-  timeout(50000);
+  timeout(80000);
   await peer.setLocalDescription(await peer.createOffer());
   await gatherIce(peer);
   if (signal.aborted) return;
-  const sdp = await invoke<string>('join_sync', { room, sdp: peer.localDescription!.sdp });
+  status('Waiting for host approval…');
+  const sdp = await invoke<string>('join_sync', { room, ticket, name, sdp: peer.localDescription!.sdp });
   if (!signal.aborted) await peer.setRemoteDescription({ type: 'answer', sdp });
 }

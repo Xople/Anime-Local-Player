@@ -198,7 +198,7 @@
   left: 0;
   z-index: var(--z-header);
   display: none;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 2px;
   height: var(--mobile-nav-height);
   padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
@@ -225,4 +225,14 @@
 
 .bottom-nav-link.active {
   font-weight: 700;
+}
+
+@media (min-width: 861px) and (max-width: 1020px) {
+  .top-nav-inner { gap: 12px; }
+  .top-nav-link { padding-inline: 9px; }
+}
+
+@media (max-width: 420px) {
+  .app-bottom-nav { padding-inline: 3px; }
+  .bottom-nav-link { font-size: 10px; }
 }

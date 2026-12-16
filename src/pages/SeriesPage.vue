@@ -2,11 +2,10 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useRoute } from 'vue-router';
-import { PhArrowLeft, PhArrowCounterClockwise, PhCheck, PhFolderOpen, PhPlay } from '@phosphor-icons/vue';
+import { PhUsersThree, PhArrowLeft, PhArrowCounterClockwise, PhCheck, PhFolderOpen, PhPlay } from '@phosphor-icons/vue';
 
 import SaveTitle from '@/components/library/SaveTitle.vue';
 import SeriesArtwork from '@/components/library/SeriesArtwork.vue';
-import WatchParty from '@/components/playback/WatchParty.vue';
 import EmptyState from '@/components/ui/EmptyState.vue';
 import { useLibraryStore } from '@/stores/libraryStore';
 import { usePlaybackStore } from '@/stores/playbackStore';
@@ -102,8 +101,10 @@ async function play(episode: SeriesEpisode, resume = episode.video.lastPosition 
               Start over
             </button>
             <SaveTitle :series="show" />
-            <WatchParty v-if="available.length" :key="show.id" :videos="available"
-              :initial="primary?.video.id ?? available[0].id" />
+            <RouterLink v-if="available.length" class="button secondary party-trigger"
+              :to="{ name: 'watch-party', query: { series: show.id, video: primary?.video.id ?? available[0].id } }">
+              <PhUsersThree :size="19" weight="fill" aria-hidden="true" /> Watch Party
+            </RouterLink>
             <RouterLink class="button secondary" to="/folders" @click="openSource">
               <PhFolderOpen :size="17" aria-hidden="true" />
               Source folder

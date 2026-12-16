@@ -43,12 +43,18 @@ the background after import or rescan. The app leaves original media files on di
   relocated collection. Pick the folder with the same files and relative
   subfolders to preserve their watch progress.
 
+## Watch Solo and Watch Party
+
+Choose **Watch Solo** or **Watch Party** in the main navigation. Both pages
+offer **Local**, **Video URL**, **Netflix** and **DRM**. Local videos use
+your configured desktop player in solo mode. Use the search field and the
+eight-second preview to pick an episode. When you leave an embedded video
+or an active room, Xish Play asks before disconnecting.
+
 ## Stream a video URL
 
-Choose **Open URL** (the link icon in a narrow window), then **Watch solo**
-or **Watch Party**. Paste a direct link from a trusted source. For a party,
+Choose **Video URL** on either watch page. Paste a direct link from a trusted source. For a party,
 choose a connection and optionally enter a room title before creating the invite.
-The **Video URL** button in the local Watch Party picker opens the same setup.
 
 - Use direct HTTP(S) MP4 or WebM files with codecs supported by WebView2.
   Seeking depends on the source server accepting byte ranges. A temporary
@@ -64,7 +70,7 @@ The **Video URL** button in the local Watch Party picker opens the same setup.
 
 ## Protected playback on Windows
 
-Open **Open URL → DRM** in Xish Play. Protected media stays separate from
+Choose **Watch Solo → Netflix** or **Watch Solo → DRM**. Protected media stays separate from
 media sharing, download routes and local watch history.
 
 - **Netflix** opens the official site in a separate Xish Play window. Leave
@@ -86,9 +92,14 @@ media sharing, download routes and local watch history.
   key system availability. A usable license, codec and compatible display are
   still required for each title.
 
-### Protected Watch Party (experimental, Windows 0.6.7+)
+### Protected Watch Party (experimental, Windows 0.6.9+)
 
-Each participant needs Xish Play and individual playback access. On **Open URL → DRM**:
+Open **Watch Party** and choose **Netflix** or **DRM**. Desktop viewers
+need Xish Play 0.6.9 or later and independent access to the same video.
+A phone browser can join as a companion for chat, reactions and playback
+controls. It does not receive protected video. A Netflix episode link opens
+the official site or app using the phone owner's own access. Playback in
+the external phone app is independent of the room.
 
 1. For Netflix, select **Create party** or **Join with code** before opening
    Netflix. Sign in separately and play the same episode. Guests can click
@@ -96,33 +107,41 @@ Each participant needs Xish Play and individual playback access. On **Open URL �
    Only standard video controls on a Netflix watch page are supported.
    Ads, different edits, unavailable titles or site restrictions can prevent sync.
 2. For Widevine or PlayReady, each person starts the same licensed video
-   first, then creates or joins a party below the player. The manifest
+   first, then creates or joins a party next to the player. The manifest
    origin and path must match. Query parameters can differ.
-3. The host sends the XISH code privately to up to four guests. Keep the
-   party dialog open. The host controls play, pause, seeking and speed.
-   Guests may need to press play once. Use End party or Leave party to stop sync.
+3. The host shares a single-use link or QR with one person. Desktop guests
+   can paste the link or a matching **XISH** code into **Join with code**.
+   Each request needs host approval. Leave the Watch Party page open.
+   The host can allow or revoke playback controls for each guest.
+   Use **End party** or **Leave party** to stop sync.
 
 Railway exchanges connection information. The WebRTC data channel carries
-timing and a Netflix episode ID or a per-room hash of the manifest path and
+chat, reactions, controls, timing and a Netflix episode ID or a per-room hash of the manifest path and
 origin. No media, license links, account data or subtitles are forwarded.
 Peers may see each other's IP addresses. Direct connections can fail on
-restricted networks. Live streams and phone/browser guests are unsupported
-in this mode. Sync is approximate and can drift during buffering.
+restricted networks. Protected live streams are unsupported. Sync is approximate and can drift during buffering.
 
 ## Watch Party (preview)
 
-1. Click **Watch Party** in **Folders** or on a film or series in **Library**.
+1. Choose **Watch Party → Local** to browse all videos. You can also start
+   from **Folders** or a film or series in **Library**.
    Folders uses the current source and filters and skips missing files.
    Search by title, series, or episode and check the thumbnail. Choose
    **Preview · 8s** for a silent local clip made with FFmpeg. Previewing
    keeps watch progress unchanged and does not create a room.
 2. Choose **Internet · Railway** for a public invitation or **Local** for a
-   private network. Create the room and share its QR code or link only with
-   people you trust. Anyone with the link can join while the room is open.
-3. Guests open the link in a browser and tap **Gabung**, then **Nyalakan suara**
-   for sound. Wait for their names to appear before pressing play.
-4. The desktop host controls pause, play and seeking. **End party** closes
-   the room. Start another room to share another file.
+   private network. Each link or QR admits one request. Share it privately.
+3. Guests open the link in a browser and tap **Gabung**. The host has
+   45 seconds to approve or decline. After either decision or timeout,
+   use the fresh link for the next person. **Replace invite** revokes
+   an unused link. Refreshing or leaving requires another invitation.
+4. Guests tap **Nyalakan suara** to enable audio. Approved guests can
+   play, pause, jump ten seconds and seek together on supported videos.
+   The host can toggle **Control** individually or remove a guest.
+   Volume, subtitles and fullscreen are local to each device.
+5. Messages and reactions go directly to the host and are forwarded
+   to connected guests. Each device keeps up to 80 messages in memory.
+   **End party** disconnects everyone and invalidates all room links.
 
 The Rust backend uses Axum and Tokio. The guest listener serves the invitation
 and exchanges WebRTC connection details. Only the desktop player gets a separate
@@ -134,11 +153,10 @@ connections. There is no TURN relay. Local invitations use HTTP on the chosen su
 
 Internet mode opens an outbound secure WebSocket to the Railway service after
 the player loads. The QR code appears once the server confirms the room.
-Guests exchange WebRTC connection details via HTTPS. Media, subtitles, and
+Online guests submit their name, single-use ticket and WebRTC connection details via HTTPS. Media, subtitles, and
 playback updates travel directly between peers. Cloudflare STUN is used for
 address discovery only. No tunnel, port forwarding, or connector download
-is required. Reconnecting hosts can restore the same link while the player
-remains open. End party disconnects viewers and closes the invitation.
+is required. A new invitation is issued when a host reconnects. End party disconnects viewers and closes the invitation.
 
 Hosting requires WebView support for video capture and
 WebRTC. Use FFmpeg for MKV, embedded text subtitles and compatibility mode.
@@ -250,7 +268,7 @@ Linux example:
 
 ## Known Limitations
 
-- Regular desktop playback opens in a separate player. Watch Party uses the embedded player.
+- Local solo playback opens in a separate player. Local Watch Party uses the embedded player.
 - Series grouping uses local names and folder structure. Common names like
   `S02E03`, `Episode 3`, and `Series - 03` work best, especially in separate
   series and season folders.

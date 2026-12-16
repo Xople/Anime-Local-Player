@@ -6,6 +6,8 @@ import LibraryPage from '@/pages/LibraryPage.vue';
 import SeriesPage from '@/pages/SeriesPage.vue';
 import SettingsPage from '@/pages/SettingsPage.vue';
 
+const watchPage = () => import('@/pages/WatchPage.vue');
+
 const routes: RouteRecordRaw[] = [
   {
     path: '/',
@@ -34,6 +36,18 @@ const routes: RouteRecordRaw[] = [
     path: '/my-list',
     name: 'my-list',
     component: MyListPage,
+  },
+  {
+    path: '/watch-solo',
+    name: 'watch-solo',
+    component: watchPage,
+    props: { solo: true },
+  },
+  {
+    path: '/watch-party',
+    name: 'watch-party',
+    component: watchPage,
+    props: { solo: false },
   },
   {
     path: '/settings',

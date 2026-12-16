@@ -68,7 +68,7 @@ async fn join(
     sender
         .try_send(Request { offer, answer })
         .map_err(|_| StatusCode::TOO_MANY_REQUESTS)?;
-    match timeout(Duration::from_secs(30), receipt).await {
+    match timeout(Duration::from_secs(60), receipt).await {
         Ok(Ok(sdp)) if sdp.is_empty() => Err(StatusCode::CONFLICT),
         Ok(Ok(sdp)) => Ok(sdp),
         Ok(Err(_)) => Err(StatusCode::SERVICE_UNAVAILABLE),

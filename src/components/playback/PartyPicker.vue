@@ -81,7 +81,7 @@ onBeforeUnmount(clearClip);
     <section class="browser" aria-label="Choose a video">
       <label class="search-box">
         <PhMagnifyingGlass :size="17" weight="bold" aria-hidden="true" />
-        <input v-model="query" type="search" placeholder="Search series, titles or episodes" aria-label="Search party videos" />
+        <input v-model="query" type="search" placeholder="Search series, titles or episodes" aria-label="Search local videos" />
         <span>{{ results.length }}</span>
       </label>
       <div class="episodes" ref="list">
@@ -104,7 +104,7 @@ onBeforeUnmount(clearClip);
         </div>
       </div>
     </section>
-    <section class="setup" aria-label="Party setup">
+    <section class="setup" aria-label="Selected video">
       <template v-if="choice">
         <div class="preview frame">
           <PhFilmStrip :size="38" aria-hidden="true" />
@@ -128,7 +128,8 @@ onBeforeUnmount(clearClip);
         </div>
         <small v-if="failure" role="alert">{{ failure }}</small>
       </template>
-      <slot />
+      <slot v-if="choice" />
+      <p v-else class="no-selection">Choose a video to see its preview.</p>
     </section>
   </div>
 </template>
@@ -136,19 +137,23 @@ onBeforeUnmount(clearClip);
 <style scoped>
 .picker {
   display: grid;
-  grid-template-columns: minmax(0, 1.13fr) minmax(0, 1fr);
-  gap: 24px;
-  font: 14px/1.4 "Segoe UI Variable Text", system-ui, sans-serif;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  gap: clamp(24px, 3.4vw, 60px);
+  min-height: clamp(420px, 100dvh - 232px, 820px);
+  font-size: 14px;
+  line-height: 1.4;
   text-align: left;
 }
 .browser, .setup, .episodes, .selection, .episode-text { display: grid; min-width: 0; }
-.browser { grid-template-rows: auto minmax(0, 1fr); gap: 12px; }
-.search-box { min-width: 0; background: var(--ground); border-color: var(--control); }
+.browser { grid-column: 2; grid-row: 1; grid-template-rows: auto minmax(0, 1fr); gap: 12px; }
+.search-box { min-width: 0; background: var(--surface); border-color: var(--control); }
 .search-box span, small { color: var(--muted); font-size: 13px; }
-.episodes { grid-template-columns: minmax(0, 1fr); align-content: start; overflow-y: auto; scrollbar-width: thin; gap: 4px; height: 0; min-height: 100%; }
+.episodes { overscroll-behavior: contain; grid-template-columns: minmax(0, 1fr); align-content: start; overflow-y: auto; scrollbar-width: thin; gap: 4px; height: 0; min-height: 100%; }
 .episode {
   display: grid;
-  grid-template-columns: 100px minmax(0, 1fr) 20px;
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 65px;
+  grid-template-columns: clamp(94px, 9vw, 144px) minmax(0, 1fr) 20px;
   align-items: center;
   gap: 12px;
   background: transparent;
@@ -177,9 +182,15 @@ onBeforeUnmount(clearClip);
 .episode-text, .selection { gap: 2px; }
 .episode-text > *, .selection > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .episode-text strong { font-size: 15px; }
-.selection strong { font-size: 18px; }
-.setup { align-content: start; gap: 12px; }
-.preview { width: 100%; border-radius: 10px; }
+.selection strong { font-size: clamp(19px, 1.6vw, 26px); letter-spacing: -.03em; }
+.selection { gap: 4px; }
+.no-selection { color: var(--muted); align-self: center; }
+.search-box:focus-within { border-color: var(--focus); }
+.episode, .preview button { transition: background-color var(--motion-fast); }
+.preview button:hover { background: var(--surface-hover); }
+
+.setup { grid-column: 1; grid-row: 1; align-content: start; gap: 12px; }
+.preview { width: 100%; max-height: clamp(185px, 100dvh - 488px, 500px); border-radius: 14px; }
 .preview button {
   position: absolute;
   display: inline-flex;
@@ -199,11 +210,14 @@ onBeforeUnmount(clearClip);
 .empty p { margin-bottom: 12px; }
 [role=alert] { color: var(--danger); }
 @media (max-height: 760px) {
-  .preview { max-height: 24vh; aspect-ratio: auto; height: 24vh; }
+  small, .search-box span { font-size: 12px; }
   .setup { gap: 8px; }
 }
 @media (max-width: 760px) {
-  .picker { grid-template-columns: minmax(0, 1fr); }
-  .episodes { height: 200px; }
+  .picker { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+  .browser, .setup { grid-column: auto; grid-row: auto; }
+  .episodes { height: 240px; }
+  .preview { max-height: none; }
+  .episode { gap: 8px; padding: 6px; }
 }
 </style>

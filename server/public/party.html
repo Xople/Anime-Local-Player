@@ -16,7 +16,7 @@
     <header><img src="mark.png" alt=""><strong>Xish<span>Play</span></strong><small>Nobar</small></header>
     <form id="join">
       <h1>Nonton bareng</h1>
-      <p>Host mengatur pemutaran. Kamu bisa mengatur suara dan subtitle sendiri.</p>
+      <p id="intro">Host mengatur pemutaran. Kamu bisa mengatur suara dan subtitle sendiri.</p>
       <label>Nama panggilan<input id="name" maxlength="24" autocomplete="nickname" placeholder="Tamu"></label>
       <button id="enter">Gabung</button>
       <small>Koneksi langsung dapat memperlihatkan alamat IP kamu kepada host. Bergabunglah hanya dengan orang yang kamu kenal.</small>
@@ -27,13 +27,32 @@
         <div id="cue"></div>
         <button id="shrink" aria-label="Keluar dari layar penuh">Kembali</button>
       </div>
-      <h2 id="title">Menunggu host</h2>
+      <div class="heading"><h2 id="title">Menunggu host</h2><button id="leave">Keluar</button></div>
+      <p id="companion" hidden>Mode pendamping. Video tetap di perangkat host. Kamu bisa mengobrol dan menggunakan kontrol yang diizinkan host.</p>
+      <a id="netflix" hidden rel="noopener noreferrer" target="_blank">Buka episode di Netflix dengan akunmu</a>
+      <div id="playback" hidden>
+        <input id="seek" type="range" aria-label="Posisi video" min="0" max="0" step="1">
+        <div class="transport">
+          <button id="rewind" aria-label="Mundur 10 detik">−10 dtk</button>
+          <button id="toggle">Putar</button>
+          <button id="forward" aria-label="Maju 10 detik">+10 dtk</button>
+        </div>
+      </div>
+      <small id="permission" hidden></small>
       <div id="actions">
         <button id="audio">Nyalakan suara</button>
         <button id="cc" aria-pressed="true">Subtitle aktif</button>
         <button id="full">Layar penuh</button>
-        <button id="leave">Keluar</button>
       </div>
+      <section id="social" hidden>
+        <h3>Obrolan</h3>
+        <div id="messages" role="log" aria-live="polite" aria-label="Pesan"></div>
+        <div id="reactions" aria-label="Reaksi"></div>
+        <form id="compose">
+          <input id="message" aria-label="Pesan" placeholder="Tulis pesan…" maxlength="300" autocomplete="off" required>
+          <button>Kirim</button>
+        </form>
+      </section>
     </section>
     <p role="status" id="status"></p>
   </main>

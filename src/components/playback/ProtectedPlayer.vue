@@ -5,8 +5,9 @@ import { PhArrowLeft, PhArrowSquareOut, PhLockKey, PhPlay } from '@phosphor-icon
 import ProtectedParty from './ProtectedParty.vue';
 import { httpsUrl, loadProtected, supports, type System } from '@/services/protectedVideo';
 
-const emit = defineEmits<{ close: []; expand: [value: boolean] }>();
-const source = ref<System | 'Netflix'>('Netflix');
+const props = defineProps<{ solo: boolean; netflixMode: boolean }>();
+const emit = defineEmits<{ active: [value: boolean]; expand: [value: boolean] }>();
+const source = ref<System | 'Netflix'>(props.netflixMode ? 'Netflix' : 'Widevine');
 const netflix = ref('');
 const address = ref('');
 const server = ref('');
@@ -14,6 +15,7 @@ const supported = ref<boolean>();
 const opening = ref(false);
 const playing = ref(false);
 const inParty = ref(false);
+watch(inParty, value => emit('active', value));
 const status = ref('');
 const error = ref('');
 const element = ref<HTMLVideoElement>();
@@ -30,7 +32,7 @@ watch(source, async (choice, _, cleanup) => {
     const ok = await supports(choice);
     if (current) supported.value = ok;
   }
-});
+}, { immediate: true });
 
 function example() {
   error.value = '';
@@ -48,7 +50,6 @@ async function launchNetflix() {
   error.value = '';
   try {
     await invoke('open_netflix', { link: netflix.value.trim() });
-    if (!inParty.value) emit('close');
   } catch (reason) {
     error.value = String(reason);
   } finally {
@@ -106,30 +107,32 @@ onBeforeUnmount(() => {
 
 <template>
   <section v-if="playing" class="protected-player">
-    <video ref="element" controls playsinline crossorigin="anonymous" disablepictureinpicture
-      controlslist="nodownload noremoteplayback" @playing="status = ''"></video>
-    <p v-if="status" role="status">{{ status }}</p>
-    <footer>
-      <button type="button" class="button secondary" @click="stop"><PhArrowLeft :size="16" /> Back</button>
-      <span><PhLockKey :size="16" /> {{ source }}</span>
-    </footer>
-    <ProtectedParty v-if="element && manifest && !status" :video="element" :manifest="manifest" />
+    <div class="screen">
+      <video ref="element" controls playsinline crossorigin="anonymous" disablepictureinpicture
+        controlslist="nodownload noremoteplayback" @playing="status = ''"></video>
+      <p v-if="status" role="status">{{ status }}</p>
+      <footer>
+        <button type="button" class="button secondary" :disabled="inParty" @click="stop"><PhArrowLeft :size="16" /> Back</button>
+        <span><PhLockKey :size="16" /> {{ source }}</span>
+      </footer>
+    </div>
+    <ProtectedParty v-if="!solo && element && manifest && !status" :video="element" :manifest="manifest" @active="inParty = $event" />
   </section>
   <section v-else class="protected-form" aria-label="Protected playback">
-    <label>Source
+    <label v-if="!netflixMode">Protection system
       <select v-model="source" :disabled="opening || inParty">
-        <option value="Netflix">Netflix · Official site</option>
         <option value="Widevine">Widevine · Manifest</option>
         <option value="PlayReady">PlayReady · Manifest</option>
       </select>
     </label>
     <p v-if="error" class="alert error" role="alert">{{ error }}</p>
-    <form v-if="source === 'Netflix'" @submit.prevent="launchNetflix">
+    <ProtectedParty v-if="!solo && netflixMode" @active="inParty = $event" />
+    <form v-if="netflixMode" @submit.prevent="launchNetflix">
       <label>Netflix link (optional)
         <input type="url" v-model="netflix" maxlength="2048" spellcheck="false" autocomplete="off"
           placeholder="https://www.netflix.com/title/…" @input="error = ''" />
       </label>
-      <p>For Watch Party, create or join a room below first. Sign in on Netflix in the separate window. Playback and sync depend on Netflix support.</p>
+      <p>Leave blank to browse and sign in on Netflix. {{ solo ? 'Playback depends on device and site support.' : 'Sync is experimental. Keep this page open while watching.' }}</p>
       <button type="submit" class="button primary" :disabled="opening">
         <PhArrowSquareOut :size="18" /> {{ opening ? 'Opening…' : 'Open Netflix' }}
       </button>
@@ -148,17 +151,16 @@ onBeforeUnmount(() => {
           placeholder="https://example.com/license" />
       </label>
       <p v-if="(address && !manifest) || (server && !license)" role="alert">Use HTTPS links without embedded credentials.</p>
-      <p v-else>Use authorized DASH or HLS links with CORS support. Start playback to create or join a Watch Party.</p>
+      <p v-else>Use authorized DASH or HLS links with CORS support. <template v-if="!solo">Start playback to create or join a Watch Party.</template></p>
       <button class="button primary" type="submit" :disabled="!supported || !manifest || !license">
         <PhPlay weight="fill" :size="16" /> Play protected video
       </button>
     </form>
-    <ProtectedParty v-if="source === 'Netflix'" @active="inParty = $event" />
   </section>
 </template>
 
 <style scoped>
-section, form, label { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); font-size: 14px; }
+section, form, label, .screen { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); font-size: 14px; }
 label { gap: 7px; font-weight: 600; }
 input, select {
   width: 100%; min-width: 0; border-radius: var(--radius-control); color: var(--text);
@@ -170,7 +172,15 @@ p[role=alert] { color: var(--danger); }
 footer, footer span, .availability { display: flex; align-items: center; gap: 8px; }
 footer, .availability { justify-content: space-between; }
 .sample { background: transparent; color: var(--text); font-size: 13px; padding: 3px; text-decoration: underline; text-underline-offset: 3px; }
-video { width: 100%; max-height: min(58dvh, max(180px, 90dvh - 300px)); aspect-ratio: 16/9; border-radius: 10px; background: #070709; }
+video { width: 100%; max-height: max(260px, 100dvh - 260px); aspect-ratio: 16/9; border-radius: 10px; background: #070709; }
+.protected-form { gap: 20px; }
+.protected-form .sync-party { border-top: 0; border-bottom: 1px solid var(--control); padding: 0 0 18px; }
+.protected-player { align-items: start; }
+.screen { min-width: 0; }
+@media (min-width: 960px) {
+  .protected-player:has(.sync-party) { grid-template-columns: minmax(0, 1fr) minmax(340px, 29%); gap: 26px; }
+  .protected-player .sync-party { border-top: 0; padding-top: 0; }
+}
 @media (max-height: 690px) {
   section, form { gap: 10px; }
   input, select { padding: 9px; }

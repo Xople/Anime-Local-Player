@@ -14,11 +14,19 @@ use sha2::{Digest, Sha256};
 pub struct Offer {
     pub sdp: String,
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ticket: Option<String>,
 }
 
 impl Offer {
     pub fn valid(&self) -> bool {
-        self.sdp.starts_with("v=0") && self.name.len() <= 128 && self.sdp.len() <= 60000
+        self.sdp.starts_with("v=0")
+            && self.name.len() <= 128
+            && self.sdp.len() <= 60000
+            && self
+                .ticket
+                .as_ref()
+                .is_none_or(|t| t.len() == 32 && t.bytes().all(|c| c.is_ascii_hexdigit()))
     }
 }
 

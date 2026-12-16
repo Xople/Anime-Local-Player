@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import {
-  PhArrowLeft, PhArrowsClockwise, PhCaretDown, PhFolderPlus, PhFolders, PhMagnifyingGlass, PhPlay,
+  PhUsersThree, PhArrowLeft, PhArrowsClockwise, PhCaretDown, PhFolderPlus, PhFolders, PhMagnifyingGlass, PhPlay,
   PhLinkSimple, PhListBullets, PhSquaresFour,
 } from '@phosphor-icons/vue';
 
@@ -13,7 +13,6 @@ import { watchedTime, type LibrarySeries } from '@/utils/series';
 import EmptyGuide from '@/components/ui/EmptyGuide.vue';
 import CategoryFilter from '@/components/library/CategoryFilter.vue';
 import LibraryFilters from '@/components/library/LibraryFilters.vue';
-import WatchParty from '@/components/playback/WatchParty.vue';
 import VideoList from '@/components/library/VideoList.vue';
 import { useLibraryStore } from '@/stores/libraryStore';
 import { usePlaybackStore } from '@/stores/playbackStore';
@@ -45,7 +44,6 @@ const {
 const { settings } = storeToRefs(settingsStore);
 const { error: playbackError, transitioning } = storeToRefs(playbackStore);
 
-const partyVideos = computed(() => selectedFolderVideos.value.filter(video => !video.isMissing));
 const allVideos = ref(false);
 const browser = ref<HTMLElement>();
 const browsing = computed(() => !selectedFolder.value && !allVideos.value);
@@ -157,7 +155,9 @@ function selectFolder(id: number | null) {
           title="Search all videos" @click="searchVideos">
           <PhMagnifyingGlass :size="20" weight="bold" aria-hidden="true" />
         </button>
-        <WatchParty :videos="partyVideos" />
+        <RouterLink class="button secondary party-trigger" to="/watch-party?from=folders">
+          <PhUsersThree :size="19" weight="fill" aria-hidden="true" /> Watch Party
+        </RouterLink>
         <button
           v-if="selectedFolderId !== null"
           class="button secondary"

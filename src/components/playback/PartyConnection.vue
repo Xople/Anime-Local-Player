@@ -10,7 +10,7 @@ const network = defineModel<string>({ required: true });
       <option v-for="net in networks" :key="net.ip" :value="net.ip">Local · {{ net.name }} ({{ net.ip }})</option>
     </select>
   </label>
-  <p>You control playback for up to four guests. Anyone with the link can join.
+  <p>Approve up to four guests and choose who can control playback.
     {{ network ? 'Share only on a trusted local network over HTTP.' : 'Direct streaming can reveal your IP. Share only with people you trust.' }}
   </p>
 </template>

@@ -1,24 +1,33 @@
+import { PartyRoom } from './partyRoom';
+
 // Only the media element is captured. No screen, microphone or camera access.
-export interface PartyInvite { url: string; svg: string; local: string; secret: string | null }
-interface Offer { name: string; sdp: string }
-interface Viewer { peer: RTCPeerConnection; channel?: RTCDataChannel; name: string; expiry: number }
+export interface PartyInvite { url: string; local: string; secret: string | null }
+interface Offer { ticket?: string; name: string; sdp: string }
+interface Viewer { peer: RTCPeerConnection; channel?: RTCDataChannel; id: string; expiry: number }
 
 export function hostParty(
   room: PartyInvite,
   player: HTMLVideoElement,
   title: string,
-  onGuests: (guests: string[]) => void,
+  session: PartyRoom,
   onError: (reason: string) => void,
-  onAvailability: (available: boolean) => void,
 ) {
   const capture = player as HTMLVideoElement & { captureStream(): MediaStream };
   const media = capture.captureStream();
   if (!media.getVideoTracks().length) throw new Error('Unable to capture video. Try compatibility mode.');
-  const connection = hostConnections(room, media, onGuests, onError, onAvailability, sync);
+  const connection = hostConnections(room, media, session, onError, sync);
+  session.onControl = ({ action, time }) => {
+    if (action === 'play') void player.play().catch(sync);
+    if (action === 'pause') player.pause();
+    if (action === 'seek' && time !== undefined && Number.isFinite(player.duration) && time <= player.duration) {
+      player.currentTime = time;
+    }
+    sync();
+  };
   function sync() {
     const cues = player.querySelector('track')?.track.activeCues;
     const cue = cues ? Array.from(cues, c => (c as VTTCue).getCueAsHTML().textContent).join('\n') : '';
-    const state = JSON.stringify({ title, time: player.currentTime, paused: player.paused, cue });
+    const state = JSON.stringify({ title, time: player.currentTime, paused: player.paused, duration: player.duration, cue });
     connection.send(state);
   }
   const timer = window.setInterval(sync, 500);
@@ -57,9 +66,8 @@ export async function gatherIce(peer: RTCPeerConnection) {
 export function hostConnections(
   { local, url, secret }: PartyInvite,
   media: MediaStream | null,
-  onGuests: (guests: string[]) => void,
+  session: PartyRoom,
   onError: (reason: string) => void,
-  onAvailability: (available: boolean) => void,
   onConnected?: () => void,
 ) {
   const viewers = new Set<Viewer>();
@@ -69,21 +77,11 @@ export function hostConnections(
   let attempts = 0;
   let handshake = 0;
 
-  function updateGuests() {
-    onGuests([...viewers].filter(viewer => viewer.channel?.readyState === 'open').map(v => v.name));
-  }
-
   function remove(viewer: Viewer) {
     if (!viewers.delete(viewer)) return;
     clearTimeout(viewer.expiry);
     viewer.peer.close();
-    updateGuests();
-  }
-
-  function send(state: string) {
-    for (const {channel} of viewers) {
-      if (channel?.readyState === 'open' && channel.bufferedAmount < 16384) channel.send(state);
-    }
+    session.forget(viewer.id);
   }
 
   async function replyLocal(id: string, sdp: string) {
@@ -96,10 +94,17 @@ export function hostConnections(
   async function connect(id: string, offer: Offer, reply: typeof replyLocal) {
     const sections = offer.sdp.split(/\r?\n/).filter(line => line.startsWith('m='));
     if (media && !sections.some(line => line.startsWith('m=video '))) return reply(id, '');
-    if (!media && (offer.name !== 'Xish Sync' || sections.length !== 1 || !sections[0]?.startsWith('m=application '))) return reply(id, '');
-    if (viewers.size >= 4) return reply(id, '');
-    const peer = new RTCPeerConnection({ iceServers: url.startsWith('https:') ? iceServers : [] });
-    const viewer: Viewer = { peer, name: offer.name, expiry: window.setTimeout(() => remove(viewer), 25000) };
+    if (!media && (sections.length !== 1 || !sections[0]?.startsWith('m=application '))) return reply(id, '');
+    const member = await session.admit(offer.ticket, offer.name);
+    if (!member || signal.signal.aborted) return reply(id, '');
+    let peer: RTCPeerConnection;
+    try {
+      peer = new RTCPeerConnection({ iceServers: url.startsWith('https:') ? iceServers : [] });
+    } catch {
+      session.forget(member.id);
+      return reply(id, '');
+    }
+    const viewer: Viewer = { peer, id: member.id, expiry: window.setTimeout(() => remove(viewer), 25000) };
     viewers.add(viewer);
     peer.onconnectionstatechange = () => {
       if (peer.connectionState === 'failed' || peer.connectionState === 'closed') remove(viewer);
@@ -110,7 +115,7 @@ export function hostConnections(
       channel.onclose = () => remove(viewer);
       const connected = () => {
         clearTimeout(viewer.expiry);
-        updateGuests();
+        session.attach(member, channel, () => remove(viewer));
         onConnected?.();
       };
       if (channel.readyState === 'open') connected();
@@ -158,7 +163,7 @@ export function hostConnections(
         clearTimeout(handshake);
         registered = true;
         attempts = 0;
-        onAvailability(true);
+        session.online(url, true);
         return;
       }
       void connect(data.id, data.offer, async (id, sdp) => {
@@ -169,7 +174,7 @@ export function hostConnections(
     ws.onclose = () => {
       clearTimeout(handshake);
       if (signal.signal.aborted) return;
-      onAvailability(false);
+      session.online(url, false);
       if (++attempts > 7) {
         onError('Cannot reach Railway. Check your connection and try again.');
         return;
@@ -180,15 +185,16 @@ export function hostConnections(
 
   if (secret) register(secret);
   else {
-    onAvailability(true);
+    session.online(url, true);
     void poll();
   }
   function close() {
     signal.abort();
+    session.close();
     clearTimeout(pollTimer);
     clearTimeout(handshake);
     socket?.close();
     for (const viewer of viewers) remove(viewer);
   }
-  return { send, close };
+  return { send: (data: string) => session.send(data), close };
 }

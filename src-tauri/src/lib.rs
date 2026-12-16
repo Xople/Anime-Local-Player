@@ -33,6 +33,7 @@ pub fn run() {
             commands::provider::open_netflix,
             commands::provider::netflix_playback,
             party::sync_room,
+            party::party_qr,
             party::join_sync,
             stream::start_stream,
             stream::stop_stream,

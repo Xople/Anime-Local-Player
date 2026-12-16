@@ -9,10 +9,11 @@ import {
   PhListBullets,
   PhBookmarkSimple,
   PhX,
+  PhPlay,
+  PhUsersThree,
 } from '@phosphor-icons/vue';
 
 import appIconUrl from '@/assets/images/app-icon.png';
-import WatchParty from '@/components/playback/WatchParty.vue';
 import PhoneSharing from './PhoneSharing.vue';
 import { useLibraryStore } from '@/stores/libraryStore';
 
@@ -46,6 +47,18 @@ const navItems: NavItem[] = [
     shortLabel: 'My List',
     to: '/my-list',
     icon: PhBookmarkSimple,
+  },
+  {
+    label: 'Watch Solo',
+    shortLabel: 'Solo',
+    to: '/watch-solo',
+    icon: PhPlay,
+  },
+  {
+    label: 'Watch Party',
+    shortLabel: 'Party',
+    to: '/watch-party',
+    icon: PhUsersThree,
   },
   {
     label: 'Settings',
@@ -119,7 +132,6 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="top-media-actions">
-        <WatchParty url-only />
         <PhoneSharing />
       </div>
     </div>

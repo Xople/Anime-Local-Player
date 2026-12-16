@@ -36,7 +36,6 @@ struct Session {
 #[derive(Serialize)]
 pub struct Invitation {
     url: String,
-    svg: String,
     local: String,
     secret: Option<String>,
 }
@@ -44,6 +43,18 @@ pub struct Invitation {
 struct Pending {
     offer: Option<Offer>,
     reply: oneshot::Sender<String>,
+}
+
+#[tauri::command]
+pub fn party_qr(link: String) -> Result<String, String> {
+    if link.len() > 512 {
+        return Err("Invalid invite.".into());
+    }
+    Ok(QrCode::new(link.as_bytes())
+        .map_err(|_| "Invalid invite.")?
+        .render::<svg::Color>()
+        .min_dimensions(320, 320)
+        .build())
 }
 
 // Signalling only. These rooms never create a local media server.
@@ -54,7 +65,6 @@ pub fn sync_room() -> Invitation {
     Invitation {
         url: format!("{RAILWAY}/{id}/join"),
         local: String::new(),
-        svg: String::new(),
         secret: Some(secret),
     }
 }
@@ -74,16 +84,25 @@ fn valid_sync(room: &str, sdp: &str) -> bool {
 }
 
 #[tauri::command]
-pub async fn join_sync(room: String, sdp: String) -> Result<String, String> {
+pub async fn join_sync(
+    room: String,
+    ticket: String,
+    name: String,
+    sdp: String,
+) -> Result<String, String> {
     if !valid_sync(&room, &sdp) {
         return Err("Invalid party code or connection.".into());
     }
     let offer = Offer {
-        name: "Xish Sync".into(),
+        name,
+        ticket: Some(ticket),
         sdp,
     };
+    if !offer.valid() {
+        return Err("Invalid invitation.".into());
+    }
     let response = reqwest::Client::builder()
-        .timeout(Duration::from_secs(35))
+        .timeout(Duration::from_secs(65))
         .redirect(reqwest::redirect::Policy::none())
         .build()
         .map_err(|_| "Cannot start the connection.")?
@@ -105,7 +124,9 @@ pub async fn join_sync(room: String, sdp: String) -> Result<String, String> {
                 Err("Choose a protected Watch Party room.".into())
             }
         }
-        StatusCode::CONFLICT => Err("Room full or incompatible party.".into()),
+        StatusCode::CONFLICT => {
+            Err("Invite used, expired, or declined. Ask the host for a new one.".into())
+        }
         StatusCode::GONE => Err("Room closed. Check the code with the host.".into()),
         _ => Err("Host unavailable. Try again.".into()),
     }
@@ -143,7 +164,7 @@ async fn join(State(queue): State<Queue>, Json(offer): Json<Offer>) -> Result<St
             },
         );
     }
-    let result = timeout(Duration::from_secs(30), rx).await;
+    let result = timeout(Duration::from_secs(60), rx).await;
     queue.lock().await.remove(&id);
     match result {
         Ok(Ok(sdp)) if !sdp.is_empty() => Ok(sdp),
@@ -248,11 +269,6 @@ async fn room(
             let id = guest::room_id(&secret);
             (format!("{RAILWAY}/{id}/join"), Some(secret), None)
         };
-        let svg = QrCode::new(url.as_bytes())
-            .map_err(|e| e.to_string())?
-            .render::<svg::Color>()
-            .min_dimensions(320, 320)
-            .build();
         let local = format!("http://127.0.0.1:{host_port}/{host_key}");
         use tauri::Manager;
         let origin = app
@@ -268,17 +284,7 @@ async fn room(
             queue,
             HeaderValue::from_str(&origin).map_err(|e| e.to_string())?,
         );
-        Ok::<_, String>((
-            Invitation {
-                url,
-                svg,
-                local,
-                secret,
-            },
-            host,
-            private,
-            guest,
-        ))
+        Ok::<_, String>((Invitation { url, local, secret }, host, private, guest))
     };
     let result = tokio::select! { _ = &mut stop => return, result = start => result };
     let (invite, host, private, guest) = match result {
@@ -353,6 +359,7 @@ mod tests {
             state.clone(),
             Json(Offer {
                 name: "Guest".into(),
+                ticket: None,
                 sdp: "v=0\r\n".into(),
             }),
         ));

@@ -67,7 +67,8 @@ async fn concurrent_offers_are_isolated_and_invitation_expires() {
     let path = format!("/{id}/join");
     assert_eq!(status(&service, &path).await, StatusCode::OK);
     let submit = |name: &str| {
-        let body = json!({"name":name,"sdp":"v=0\r\n"}).to_string();
+        let body = json!({"name":name,"sdp":"v=0\r\n","ticket":"0123456789abcdef0123456789abcdef"})
+            .to_string();
         let req = Request::post(format!("/{id}/offer"))
             .header("content-type", "application/json")
             .body(Body::from(body))
@@ -78,6 +79,7 @@ async fn concurrent_offers_are_isolated_and_invitation_expires() {
     let b = submit("b");
     let first = read(&mut ws).await;
     let second = read(&mut ws).await;
+    assert_eq!(first["offer"]["ticket"], "0123456789abcdef0123456789abcdef");
     for msg in [second, first] {
         let reply = json!({"id":msg["id"],"sdp":msg["offer"]["name"]});
         ws.send(Frame::Text(reply.to_string().into()))
@@ -101,4 +103,16 @@ async fn concurrent_offers_are_isolated_and_invitation_expires() {
     .await
     .unwrap();
     worker.abort();
+}
+
+#[test]
+fn malformed_tickets_are_rejected() {
+    for value in ["", "a", "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"] {
+        assert!(!Offer {
+            name: "Guest".into(),
+            sdp: "v=0".into(),
+            ticket: Some(value.into())
+        }
+        .valid());
+    }
 }
