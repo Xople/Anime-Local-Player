@@ -3,7 +3,6 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { invoke } from '@tauri-apps/api/core';
 import { PhArrowLeft, PhArrowSquareOut, PhLockKey, PhPlay } from '@phosphor-icons/vue';
 import ProtectedParty from './ProtectedParty.vue';
-import WindowShare from './WindowShare.vue';
 import { httpsUrl, loadProtected, supports, type System } from '@/services/protectedVideo';
 
 const props = defineProps<{ solo: boolean; netflixMode: boolean }>();
@@ -129,8 +128,7 @@ onBeforeUnmount(() => {
       </select>
     </label>
     <p v-if="error" class="alert error" role="alert">{{ error }}</p>
-    <WindowShare v-if="!solo && netflixMode && !inParty" @active="sharing = $event" />
-    <ProtectedParty v-if="!solo && netflixMode && !sharing" @active="inParty = $event" />
+    <ProtectedParty v-if="!solo && netflixMode" @active="inParty = $event" @preview="sharing = $event" />
     <form v-if="netflixMode && !sharing" @submit.prevent="launchNetflix">
       <label>Netflix link (optional)
         <input type="url" v-model="netflix" maxlength="2048" spellcheck="false" autocomplete="off"

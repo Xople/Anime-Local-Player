@@ -64,20 +64,26 @@ function leave(message) {
   el('room').hidden = true;
 }
 
-let ticket, companion;
+let ticket, companion, windowRoom, sharedWindow;
+const defaultCompanion = el('companion').textContent;
 const defaultIntro = el('intro').textContent;
 let remote, latest, dragging = false, controls = false, toolsTimer;
 
 // A second invitation to the same room can change just the URL fragment.
 function readInvite() {
   if (peer) return;
-  ticket = /^#(watch|sync)-([a-f0-9]{32})$/.exec(location.hash);
-  companion = ticket?.[1] === 'sync';
-  el('intro').textContent = !ticket ? defaultIntro : companion
+  ticket = /^#(watch|sync|room)-([a-f0-9]{32})$/.exec(location.hash);
+  windowRoom = ticket?.[1] === 'room';
+  sharedWindow = null;
+  companion = windowRoom || ticket?.[1] === 'sync';
+  el('intro').textContent = !ticket ? defaultIntro : windowRoom
+    ? 'Ikut mengobrol dan kendalikan pemutaran jika diizinkan. Tayangan muncul saat host berbagi jendela. Link berlaku satu kali.'
+    : companion
     ? 'Pendamping nobar tanpa video. Ikut mengobrol dan kendalikan pemutar host jika diizinkan. Link berlaku satu kali.'
     : 'Undangan sekali pakai. Tunggu persetujuan host setelah bergabung.';
   el('screen').hidden = el('audio').hidden = el('actions').hidden = companion;
   el('cc').hidden = false;
+  el('companion').textContent = windowRoom ? 'Host belum berbagi jendela.' : defaultCompanion;
   el('companion').hidden = !companion;
 }
 
@@ -220,13 +226,14 @@ function render(state) {
     } else list.scrollTop = list.scrollHeight;
     return;
   }
-  const shared = !companion && state?.windowShare === true;
-  el('cc').hidden = shared;
-  el('audio').hidden = companion || (shared && !state.audio);
+  const shared = sharedWindow || (!companion && state?.windowShare === true ? state : null);
+  el('cc').hidden = !!shared;
+  el('audio').hidden = shared ? !shared.audio : companion;
   latest = state && Number.isFinite(state.time) ? state : null;
   updateControls();
   if (shared) {
-    el('title').textContent = state.audio ? 'Berbagi jendela' : 'Berbagi jendela · Tanpa audio';
+    el('netflix').hidden = true;
+    el('title').textContent = shared.audio ? 'Berbagi jendela' : 'Berbagi jendela · Tanpa audio';
     if (!latest) el('time').textContent = 'Langsung';
     return;
   }
@@ -259,9 +266,9 @@ el('join').onsubmit = async event => {
     const stream = new MediaStream();
     if (!companion) video.srcObject = stream;
     connection.ontrack = ({track}) => {
-      if (companion || peer !== connection) return;
+      if ((companion && !windowRoom) || peer !== connection) return;
       stream.addTrack(track);
-      video.play().catch(() => {});
+      if (video.srcObject) video.play().catch(() => {});
     };
     const channel = remote = connection.createDataChannel(companion ? 'xish-clock-v1' : 'sync');
     timer = setTimeout(() => leave('Koneksi gagal. Periksa jaringan dan coba lagi.'), 80000);
@@ -277,7 +284,27 @@ el('join').onsubmit = async event => {
     };
     channel.onmessage = e => {
       if (peer !== connection || typeof e.data !== 'string' || e.data.length > 65536) return;
-      try { render(JSON.parse(e.data)); } catch { /* Ignore malformed packets. */ }
+      try {
+        const packet = JSON.parse(e.data);
+        if (windowRoom && packet?.type === 'window') {
+          sharedWindow = packet.active === true ? packet : null;
+          el('screen').hidden = el('actions').hidden = !sharedWindow;
+          el('companion').hidden = !!sharedWindow;
+          if (sharedWindow) {
+            if (!video.srcObject) video.srcObject = stream;
+            video.play().catch(() => {});
+          } else {
+            playerScreen.exit();
+            video.srcObject = null;
+            video.muted = true;
+            updateAudio();
+            el('companion').textContent = packet.failed
+              ? 'Tayangan tidak tersedia. Obrolan dan kontrol tetap aktif.'
+              : 'Host berhenti berbagi jendela.';
+          }
+          render(latest);
+        } else render(packet);
+      } catch { /* Ignore malformed packets. */ }
     };
     channel.onclose = () => {
       if (peer === connection) leave('Sesi berakhir atau koneksi terputus.');
@@ -286,8 +313,10 @@ el('join').onsubmit = async event => {
       if (peer === connection && connection.connectionState === 'failed')
         leave('Koneksi langsung gagal. Coba jaringan lain.');
     };
-    if (!companion) connection.addTransceiver('audio', {direction:'recvonly'});
-    if (!companion) connection.addTransceiver('video', {direction:'recvonly'});
+    if (!companion || windowRoom) {
+      connection.addTransceiver('audio', {direction:'recvonly'});
+      connection.addTransceiver('video', {direction:'recvonly'});
+    }
     await connection.setLocalDescription(await connection.createOffer());
     if (connection.iceGatheringState !== 'complete') await new Promise(resolve => {
       connection.onicegatheringstatechange = () => {

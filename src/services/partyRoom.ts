@@ -47,10 +47,12 @@ export class PartyRoom {
 
   readonly host: boolean;
   readonly protectedMode: boolean;
+  readonly windowSharing: boolean;
 
-  constructor(host: boolean, protectedMode: boolean) {
+  constructor(host: boolean, protectedMode: boolean, windowSharing = false) {
     this.host = host;
     this.protectedMode = protectedMode;
+    this.windowSharing = host && protectedMode && windowSharing;
   }
 
   online(url: string, available: boolean) {
@@ -64,7 +66,8 @@ export class PartyRoom {
   renew() {
     if (this.closed || this.pending) return;
     this.ticket = this.state.online && this.state.guests.length < 4 ? token() : '';
-    this.state.link = this.ticket ? this.base + (this.protectedMode ? '#sync-' : '#watch-') + this.ticket : '';
+    const mode = this.windowSharing ? 'room' : this.protectedMode ? 'sync' : 'watch';
+    this.state.link = this.ticket ? this.base + '#' + mode + '-' + this.ticket : '';
     this.state.code = this.ticket && this.protectedMode
       ? 'XISH-' + new URL(this.base).pathname.split('/')[1] + '-' + this.ticket : '';
   }

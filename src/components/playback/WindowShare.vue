@@ -1,31 +1,26 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, shallowRef } from 'vue';
 import { PhMonitorArrowUp, PhStop, PhBroadcast, PhSpeakerHigh, PhSpeakerSlash } from '@phosphor-icons/vue';
-import { PartyRoom } from '@/services/partyRoom';
-import { createParty } from '@/services/protectedParty';
 import { pickWindow } from '@/services/windowCapture';
-import RoomPanel from './RoomPanel.vue';
 
-const emit = defineEmits<{ active: [value: boolean] }>();
+const props = defineProps<{ publish: (stream: MediaStream | null) => void }>();
+const emit = defineEmits<{ preview: [value: boolean] }>();
 const stream = shallowRef<MediaStream>();
-const room = shallowRef<PartyRoom>();
+const live = ref(false);
 const choosing = ref(false);
 const ready = ref(false);
 const audio = ref(false);
-const linkPlayback = ref(false);
-const status = ref('');
 const error = ref('');
 let capture: AbortController | undefined;
 
 function stop(reason = '') {
   capture?.abort();
   capture = undefined;
-  room.value?.close();
-  room.value = stream.value = undefined;
-  choosing.value = ready.value = audio.value = linkPlayback.value = false;
-  status.value = '';
+  if (live.value) props.publish(null);
+  stream.value = undefined;
+  choosing.value = ready.value = audio.value = live.value = false;
   error.value = reason;
-  emit('active', false);
+  emit('preview', false);
 }
 
 async function choose() {
@@ -41,31 +36,27 @@ async function choose() {
     video.addEventListener('ended', () => stop(), { signal });
     const sound = media.getAudioTracks()[0];
     audio.value = sound?.readyState === 'live';
-    sound?.addEventListener('ended', () => { audio.value = false; }, { signal });
+    sound?.addEventListener('ended', () => {
+      audio.value = false;
+      if (live.value) props.publish(media);
+    }, { signal });
     stream.value = media;
     choosing.value = false;
-    emit('active', true);
+    emit('preview', true);
   } catch (err) {
     if (signal.aborted) return;
     if (err instanceof DOMException) {
       stop(err.name === 'NotAllowedError' || err.name === 'AbortError'
-        ? 'Sharing cancelled or permission denied. No window is shared.'
-        : 'Cannot capture this window. Try another window or use Sync room.');
+        ? ''
+        : 'Cannot capture this window. Try another window or keep watching in sync.');
     } else stop(String(err instanceof Error ? err.message : err));
   }
 }
 
-async function start() {
-  if (!capture || !stream.value || room.value || !ready.value) return;
-  const { signal } = capture;
-  const session = room.value = new PartyRoom(true, false);
-  const failure = (message: string) => { if (!signal.aborted) stop(message); };
-  try {
-    await createParty({
-      session, signal, failure,
-      status: message => { if (!signal.aborted) status.value = message; },
-    }, { stream: stream.value, linkPlayback: linkPlayback.value });
-  } catch (err) { failure(String(err)); }
+function start() {
+  if (!stream.value || live.value || !ready.value) return;
+  live.value = true;
+  props.publish(stream.value);
 }
 
 onBeforeUnmount(() => stop());
@@ -73,57 +64,46 @@ onBeforeUnmount(() => stop());
 
 <template>
   <section v-if="!stream" class="choose">
-    <button type="button" class="button secondary" :disabled="choosing" @click="choose">
+    <button type="button" class="button primary" :disabled="choosing" @click="choose">
       <PhMonitorArrowUp :size="19" /> {{ choosing ? 'Choosing window…' : 'Share window' }}
     </button>
-    <p>Sign in first, then preview a window for phone guests. Netflix may block video or sound. Share only what you have permission to show.</p>
+    <p>Preview a window privately. Netflix may block video or sound.</p>
     <p v-if="error" role="alert">{{ error }}</p>
   </section>
   <section v-else class="window-share" aria-label="Window sharing">
     <div class="preview">
       <header>
-        <strong><PhBroadcast v-if="room" :size="20" weight="fill" /><PhMonitorArrowUp v-else :size="20" />
-          {{ room ? 'Sharing window' : 'Private preview' }}
+        <strong><PhBroadcast v-if="live" :size="20" weight="fill" /><PhMonitorArrowUp v-else :size="20" />
+          {{ live ? 'Sharing window' : 'Private preview' }}
         </strong>
-        <button type="button" class="button secondary" @click="stop()">
-          <PhStop v-if="room" weight="fill" :size="15" /> {{ room ? 'Stop sharing' : 'Cancel' }}
-        </button>
+        <div class="actions">
+          <button type="button" class="button secondary" @click="stop()">
+            <PhStop v-if="live" weight="fill" :size="15" /> {{ live ? 'Stop sharing' : 'Cancel' }}
+          </button>
+          <button v-if="!live" type="button" class="button primary" :disabled="!ready" @click="start">
+            <PhBroadcast :size="18" /> Start sharing
+          </button>
+        </div>
       </header>
+      <p v-if="!live">All approved browser guests can see the shared window, even if they join later. Keep private details out of view.</p>
       <video :srcObject.prop="stream" autoplay muted playsinline disablepictureinpicture
         @loadeddata="ready = true" @error="stop('Preview unavailable. Try another window.')"></video>
       <p class="sound">
         <PhSpeakerHigh v-if="audio" :size="17" /><PhSpeakerSlash v-else :size="17" />
         {{ audio ? 'Audio track included · Preview muted' : 'No audio track · Guests will only see video' }}
       </p>
-      <p v-if="room && linkPlayback" role="status">Netflix controls · {{ status || 'Connecting…' }}</p>
     </div>
-    <RoomPanel v-if="room" :room="room" :playback="linkPlayback" />
-    <aside v-else>
-      <h2>Check your window</h2>
-      <p>Approved guests can see everything in this window, including account details. Keep private pages and invitation links out of view.</p>
-      <p>If playback looks black, cancel and use Sync room. Protected video may be blocked.</p>
-      <label><input v-model="linkPlayback" type="checkbox" /> Link Netflix playback controls</label>
-      <p>Only for the Netflix window opened by Xish Play. You can allow guests to play, pause or seek when they join.</p>
-      <button type="button" class="button primary" :disabled="!ready" @click="start">
-        <PhBroadcast :size="18" /> Start sharing
-      </button>
-      <p>One invitation per guest. Direct connections may reveal your IP.</p>
-    </aside>
+    <p v-if="!live">Share only content you have permission to show. If the preview is black, cancel to stay in sync.</p>
   </section>
 </template>
 
 <style scoped>
-.choose, .preview, aside, .window-share { display: grid; align-content: start; min-width: 0; gap: 12px; }
+.choose, .preview, .window-share { display: grid; align-content: start; min-width: 0; gap: 12px; }
 .choose { padding-bottom: 16px; border-bottom: 1px solid var(--control); }
-.choose button { justify-self: start; }
 p { color: var(--muted); font-size: 13px; line-height: 1.5; }
 p[role=alert] { color: var(--danger); }
-.window-share { grid-template-columns: minmax(0,1fr) clamp(310px,30%,385px); gap: 28px; align-items: start; }
-header, strong, label, .sound { display: flex; align-items: center; gap: 8px; }
-header { justify-content: space-between; }
-strong, h2 { font-size: 18px; letter-spacing: -.02em; }
-label { font-weight: 600; margin-top: 4px; }
-input { accent-color: var(--brand); width: 16px; height: 16px; }
+header, strong, .actions, .sound { display: flex; align-items: center; gap: 8px; }
+header { justify-content: space-between; flex-wrap: wrap; }
+strong { font-size: 18px; letter-spacing: -.02em; }
 video { width: 100%; max-height: 58dvh; aspect-ratio: 16/9; object-fit: contain; border-radius: 12px; background: #050507; }
-@media (max-width: 850px) { .window-share { grid-template-columns: minmax(0,1fr); } }
 </style>

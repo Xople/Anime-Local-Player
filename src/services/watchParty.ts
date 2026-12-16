@@ -1,6 +1,5 @@
 import { PartyRoom } from './partyRoom';
 
-// Only the media element is captured. No screen, microphone or camera access.
 export interface PartyInvite { url: string; local: string; secret: string | null }
 interface Offer { ticket?: string; name: string; sdp: string }
 interface Viewer { peer: RTCPeerConnection; channel?: RTCDataChannel; id: string; expiry: number }
@@ -62,7 +61,8 @@ export async function gatherIce(peer: RTCPeerConnection) {
   });
 }
 
-// A null stream permits only a single data channel, with no media tracks.
+// Netflix phone guests reserve two empty senders. The same connection carries
+// chat and playback whether the host is sharing a window or not.
 export function hostConnections(
   { local, url, secret }: PartyInvite,
   media: MediaStream | null,
@@ -76,6 +76,37 @@ export function hostConnections(
   let socket: WebSocket | undefined;
   let attempts = 0;
   let handshake = 0;
+  let sharedWindow: MediaStream | null = null;
+
+  async function updateWindow(viewer: Viewer) {
+    const { channel, peer } = viewer;
+    if (channel?.readyState !== 'open') return;
+    const transceivers = peer.getTransceivers();
+    if (!transceivers.length) return; // Desktop sync guests only exchange timing and chat.
+    const stream = sharedWindow;
+    const tracks = stream?.getTracks().filter(t => t.readyState === 'live') ?? [];
+    const results = await Promise.allSettled(transceivers.map(({ sender, receiver }) =>
+      sender.replaceTrack(tracks.find(t => t.kind === receiver.track.kind) ?? null)));
+    if (!viewers.has(viewer) || sharedWindow !== stream || channel.readyState !== 'open') return;
+    const failed = results.some(result => result.status === 'rejected');
+    try {
+      // Avoid leaving a partial stream active if one track could not be sent.
+      if (failed) await Promise.all(transceivers.map(({ sender }) => sender.replaceTrack(null)));
+      if (sharedWindow !== stream) return;
+      channel.send(JSON.stringify({
+        type: 'window', failed, active: !failed && tracks.some(t => t.kind === 'video'),
+        audio: !failed && tracks.some(t => t.kind === 'audio'),
+      }));
+    } catch {
+      remove(viewer);
+    }
+  }
+
+  function setWindow(stream: MediaStream | null) {
+    if (!session.windowSharing || signal.signal.aborted) return;
+    sharedWindow = stream;
+    for (const viewer of viewers) void updateWindow(viewer);
+  }
 
   function remove(viewer: Viewer) {
     if (!viewers.delete(viewer)) return;
@@ -94,7 +125,9 @@ export function hostConnections(
   async function connect(id: string, offer: Offer, reply: typeof replyLocal) {
     const sections = offer.sdp.split(/\r?\n/).filter(line => line.startsWith('m='));
     if (media && !sections.some(line => line.startsWith('m=video '))) return reply(id, '');
-    if (!media && (sections.length !== 1 || !sections[0]?.startsWith('m=application '))) return reply(id, '');
+    const windowGuest = session.windowSharing && sections.length === 3 &&
+      ['audio', 'video', 'application'].every(kind => sections.some(line => line.startsWith('m=' + kind + ' ')));
+    if (!media && !windowGuest && (sections.length !== 1 || !sections[0]?.startsWith('m=application '))) return reply(id, '');
     const member = await session.admit(offer.ticket, offer.name);
     if (!member || signal.signal.aborted) return reply(id, '');
     let peer: RTCPeerConnection;
@@ -116,6 +149,7 @@ export function hostConnections(
       const connected = () => {
         clearTimeout(viewer.expiry);
         session.attach(member, channel, () => remove(viewer));
+        if (windowGuest && sharedWindow) void updateWindow(viewer);
         onConnected?.();
       };
       if (channel.readyState === 'open') connected();
@@ -123,6 +157,9 @@ export function hostConnections(
     };
     try {
       await peer.setRemoteDescription({type: 'offer', sdp: offer.sdp});
+      if (windowGuest) {
+        for (const transceiver of peer.getTransceivers()) transceiver.direction = 'sendonly';
+      }
       if (media) for (const track of media.getTracks()) peer.addTrack(track, media);
       await peer.setLocalDescription(await peer.createAnswer());
       await gatherIce(peer);
@@ -190,11 +227,12 @@ export function hostConnections(
   }
   function close() {
     signal.abort();
+    sharedWindow = null;
     session.close();
     clearTimeout(pollTimer);
     clearTimeout(handshake);
     socket?.close();
     for (const viewer of viewers) remove(viewer);
   }
-  return { send: (data: string) => session.send(data), close };
+  return { send: (data: string) => session.send(data), close, setWindow };
 }

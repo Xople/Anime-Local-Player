@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PartyRoom } from '../src/services/partyRoom.ts';
 
-function open(protectedMode = false) {
-  const room = new PartyRoom(true, protectedMode);
+function open(protectedMode = false, windowSharing = false) {
+  const room = new PartyRoom(true, protectedMode, windowSharing);
   room.online('https://example.org/' + 'a'.repeat(32) + '/join', true);
   return room;
 }
@@ -86,4 +86,19 @@ test('host checks control rights, validates commands and owns the chat identity'
   assert.equal(room.state.lines.length, 1);
   room.close();
   assert.equal(room.state.lines.length, 0);
+});
+
+test('Netflix room invitations allow window sharing while retaining a desktop sync code', async () => {
+  const room = open(true, true);
+  const first = key(room);
+  assert.equal(new URL(room.state.link).hash, '#room-' + first);
+  assert.ok(room.state.code.endsWith(first));
+  await accept(room);
+  assert.notEqual(key(room), first);
+  assert.ok(room.state.code.endsWith(key(room)));
+  assert.match(room.state.link, /#room-/);
+  assert.match(open(true).state.link, /#sync-/);
+  assert.match(open(false, true).state.link, /#watch-/);
+  assert.equal(new PartyRoom(false, true, true).windowSharing, false);
+  room.close();
 });

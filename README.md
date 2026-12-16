@@ -92,35 +92,29 @@ media sharing, download routes and local watch history.
   key system availability. A usable license, codec and compatible display are
   still required for each title.
 
-### Share a window (experimental, Windows 0.6.11+)
+### Share a window in a Netflix sync room (experimental, Windows 0.6.13+)
 
-In **Watch Party → Netflix**, sign in and start playback before choosing
-**Share window**. Select one window in the system picker. Only share content
-you have permission to show. The private preview shows the actual capture.
-Netflix or Windows can block video or audio. If the picture is black, cancel
-and use **Sync room** with independent access on each device.
-
-1. Check the picture and audio indicator. Guests see everything visible in
-   that window, including any private details you open later. Never select
-   the window containing your invitation. Xish Play requests window audio
-   where supported and does not request the microphone.
-2. Optionally select **Link Netflix playback controls** for the Netflix
-   player opened by Xish Play. This shares episode timing and ID and lets
-   you grant individual playback permission. It cannot control a separate
-   browser or send mouse or keyboard input.
-3. Select **Start sharing**, send the single-use link, then approve the
-   guest. Guests use their phone browser. Video and available audio travel
-   directly over WebRTC. If you need subtitles, turn them on in the source
-   window. Guests can use fullscreen, chat and reactions.
-4. **Stop sharing** ends the room and releases capture. Closing the captured
-   window or stopping capture from the system picker also ends the room.
+1. Choose **Watch Party → Netflix → Create party**. Open Netflix, sign in
+   and start the episode before sharing. You can invite guests before or
+   during the broadcast. Give each guest a fresh link or QR code.
+2. Inside **Sync room**, the host can select **Share window**. Choose
+   a single window and check the private preview and audio indicator.
+   Windows or Netflix can block video or sound. If the preview is black,
+   cancel and keep using synchronized playback with individual access.
+3. Select **Start sharing**. All approved browser guests, including those
+   joining later, can see the window. Only share content you have permission
+   to show. Keep private information and invitations out of view. The
+   microphone is never requested. Turn subtitles on in the source window.
+4. **Stop sharing** or close the selected window to end the broadcast.
+   Chat, playback controls, room membership and unused invitations remain
+   active. **End party** disconnects everyone and stops capture.
 
 ### Protected Watch Party · Sync room (experimental, Windows 0.6.9+)
 
 Open **Watch Party** and choose **Netflix** or **DRM**. Desktop viewers
 need Xish Play 0.6.9 or later and independent access to the same video.
 A phone browser can join as a companion for chat, reactions and playback
-controls. It does not receive protected video. A Netflix episode link opens
+controls. Video appears only during an explicit window share. A Netflix episode link opens
 the official site or app using the phone owner's own access. Playback in
 the external phone app is independent of the room.
 
@@ -140,7 +134,8 @@ the external phone app is independent of the room.
 
 Railway exchanges connection information. The WebRTC data channel carries
 chat, reactions, controls, timing and a Netflix episode ID or a per-room hash of the manifest path and
-origin. No media, license links, account data or subtitles are forwarded.
+origin. Desktop sync uses only this data channel. An explicit window share
+sends the window image and available audio directly to browser guests.
 Peers may see each other's IP addresses. Direct connections can fail on
 restricted networks. Protected live streams are unsupported. Sync is approximate and can drift during buffering.
 

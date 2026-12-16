@@ -2,12 +2,19 @@
 import { computed, onBeforeUnmount, ref, shallowRef } from 'vue';
 import { invoke } from '@tauri-apps/api/core';
 import RoomPanel from './RoomPanel.vue';
+import WindowShare from './WindowShare.vue';
 import { PartyRoom } from '@/services/partyRoom';
 import { PhUsersThree } from '@phosphor-icons/vue';
 import { createParty, followParty } from '@/services/protectedParty';
 
 const props = defineProps<{ video?: HTMLVideoElement; manifest?: URL }>();
-const emit = defineEmits<{ active: [value: boolean] }>();
+const emit = defineEmits<{ active: [value: boolean]; preview: [value: boolean] }>();
+const setWindow = shallowRef<(stream: MediaStream | null) => void>();
+const preview = ref(false);
+function showPreview(active: boolean) {
+  preview.value = active;
+  emit('preview', active);
+}
 const role = ref<'host' | 'guest'>();
 const joining = ref(false);
 const code = ref('');
@@ -19,7 +26,7 @@ const episode = ref('');
 const room = computed(() => {
   const raw = code.value.trim();
   const match = /^XISH-([a-f0-9]{32})-([a-f0-9]{32})$/i.exec(raw)
-    ?? /^https:\/\/[^/]+\/([a-f0-9]{32})\/join#sync-([a-f0-9]{32})$/i.exec(raw);
+    ?? /^https:\/\/[^/]+\/([a-f0-9]{32})\/join#(?:sync|room)-([a-f0-9]{32})$/i.exec(raw);
   return match ? { id: match[1].toLowerCase(), ticket: match[2].toLowerCase() } : null;
 });
 let session: AbortController | undefined;
@@ -27,6 +34,8 @@ let session: AbortController | undefined;
 function leave() {
   session?.abort();
   session = undefined;
+  setWindow.value = undefined;
+  showPreview(false);
   role.value = undefined;
   panel.value?.close();
   panel.value = undefined;
@@ -48,7 +57,7 @@ async function start(type: 'host' | 'guest') {
     leave();
     error.value = reason;
   };
-  panel.value = new PartyRoom(type === 'host', true);
+  panel.value = new PartyRoom(type === 'host', true, !props.video);
   const options = {
     session: panel.value,
     signal, video: props.video, manifest: props.manifest, failure,
@@ -56,7 +65,8 @@ async function start(type: 'host' | 'guest') {
   };
   try {
     if (type === 'host') {
-      await createParty(options);
+      const publish = await createParty(options);
+      if (!signal.aborted && !props.video) setWindow.value = publish;
     } else {
       await followParty(options, room.value!.id, room.value!.ticket, nickname.value.trim() || 'Guest', id => { episode.value = id; });
     }
@@ -81,8 +91,8 @@ onBeforeUnmount(leave);
       </button>
     </div>
     <template v-if="!role">
-      <p>Share a link for phone controls and chat. To watch, each guest needs Xish Play on Windows
-        and their own {{ video ? 'license' : 'Netflix access' }}. Peers may see your IP.</p>
+      <p v-if="video">Share a link for phone controls and chat. Desktop guests need their own license. Peers may see your IP.</p>
+      <p v-else>Create a room to sync playback, chat or share a window with phone guests. Desktop sync requires separate Netflix access. Peers may see your IP.</p>
       <form v-if="joining" class="join-sync" @submit.prevent="start('guest')">
         <input aria-label="Display name" v-model="nickname" maxlength="24" placeholder="Your name" autocomplete="off" />
         <input aria-label="Party code" v-model="code" maxlength="512" placeholder="Paste invite link or XISH code" autocomplete="off" spellcheck="false" />
@@ -96,7 +106,10 @@ onBeforeUnmount(leave);
     </template>
     <template v-else>
       <p role="status">{{ status }}</p>
-      <RoomPanel v-if="panel" :room="panel" />
+      <div class="room-content" :class="{ preview }">
+        <WindowShare v-if="role === 'host' && setWindow" :publish="setWindow" @preview="showPreview" />
+        <RoomPanel v-if="panel" :room="panel" />
+      </div>
       <button v-if="episode" class="button secondary" type="button" @click="openEpisode">Open host’s episode on Netflix</button>
     </template>
     <p v-if="error" role="alert">{{ error }}</p>
@@ -105,6 +118,10 @@ onBeforeUnmount(leave);
 
 <style scoped>
 .sync-party { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; border-top: 1px solid var(--control); padding-top: 14px; }
+.room-content { display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; align-items: start; }
+@media (min-width: 850px) {
+  .room-content.preview { grid-template-columns: minmax(0,1fr) clamp(310px,30%,385px); gap: 28px; }
+}
 .join-sync { display: grid; gap: 8px; grid-template-columns: 1fr 1fr; }
 .join-sync input { grid-column: 1 / -1; }
 .line, strong { display: flex; gap: 8px; align-items: center; min-width: 0; }
