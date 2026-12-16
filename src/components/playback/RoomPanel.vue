@@ -94,7 +94,8 @@ onBeforeUnmount(() => {
       <small v-else>{{ state.online ? 'All four places are taken.' : 'Connecting to Railway…' }}</small>
       <div class="row guest" v-for="guest in state.guests" :key="guest.id">
         <bdi>{{ guest.name }}</bdi>
-        <template v-if="guest.connected">
+        <template v-if="guest.connected || guest.offline">
+          <small v-if="guest.offline">Offline</small>
           <label><input type="checkbox" :checked="guest.control" @change="room.permission(guest, !guest.control)" /> Control</label>
           <button class="flat" :aria-label="'Remove ' + guest.name" @click="room.remove(guest.id)"><PhX :size="16" /></button>
         </template>

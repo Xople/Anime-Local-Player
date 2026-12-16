@@ -3,7 +3,7 @@ import { reactive } from 'vue';
 export const reactions = ['❤️', '😂', '😮', '👏', '😭', '🔥'];
 export type Control = { action: 'play' | 'pause' | 'seek'; time?: number; episode?: string };
 interface Line { name: string; text: string; host: boolean; reaction: boolean }
-interface Member { id: string; name: string; control: boolean; connected: boolean }
+interface Member { id: string; name: string; control: boolean; connected: boolean; offline?: boolean }
 interface Clock { time: number; duration: number; paused: boolean; episode?: string }
 
 function token() {
@@ -41,6 +41,8 @@ export class PartyRoom {
   private base = '';
   private pending?: (accept: boolean, control: boolean) => void;
   private peers = new Map<string, { channel: RTCDataChannel; close: () => void }>();
+  // Rejoin keys travel over the approved data channel, never in the invite URL.
+  private rejoin = new Map<string, Member>();
   private upstream?: RTCDataChannel;
   private closed = false;
   onControl?: (command: Control) => void;
@@ -74,7 +76,18 @@ export class PartyRoom {
 
   // Consume synchronously before waiting for the host, even for simultaneous requests.
   admit(ticket: unknown, rawName: string): Promise<Member | undefined> {
-    if (this.closed || !this.ticket || ticket !== this.ticket || this.pending || this.state.guests.length >= 4) {
+    if (typeof ticket !== 'string' || this.closed) return Promise.resolve(undefined);
+    const previous = this.rejoin.get(ticket);
+    if (previous && (previous.connected || previous.offline)) {
+      // A reload may beat the old connection's close event. Use a new ID so
+      // late callbacks cannot disconnect the replacement peer.
+      const member = reactive({ id: token(), name: previous.name, control: previous.control, connected: false });
+      this.state.guests.splice(this.state.guests.indexOf(previous), 1, member);
+      this.rejoin.set(ticket, member);
+      this.peers.get(previous.id)?.close();
+      return Promise.resolve(member);
+    }
+    if (!this.ticket || ticket !== this.ticket || this.pending || this.state.guests.length >= 4) {
       return Promise.resolve(undefined);
     }
     this.ticket = this.state.link = this.state.code = '';
@@ -100,11 +113,29 @@ export class PartyRoom {
 
   forget(id: string) {
     this.peers.delete(id);
+    for (const [key, member] of this.rejoin) {
+      if (member.id === id) this.rejoin.delete(key);
+    }
     this.state.guests = this.state.guests.filter(g => g.id !== id);
     if (!this.ticket) this.renew();
   }
 
-  remove(id: string) { this.peers.get(id)?.close(); }
+  disconnect(id: string) {
+    this.peers.delete(id);
+    for (const member of this.rejoin.values()) {
+      if (member.id !== id) continue;
+      member.connected = false;
+      member.offline = true;
+      return;
+    }
+    this.forget(id);
+  }
+
+  remove(id: string) {
+    const peer = this.peers.get(id);
+    this.forget(id);
+    peer?.close();
+  }
 
   permission(member: Member, control: boolean) {
     member.control = control;
@@ -115,16 +146,26 @@ export class PartyRoom {
   attach(member: Member, channel: RTCDataChannel, close: () => void) {
     if (this.closed || !this.state.guests.includes(member)) return close();
     member.connected = true;
+    member.offline = false;
     this.peers.set(member.id, { channel, close });
     this.permission(member, member.control);
     let windowStart = 0, messages = 0, lastControl = -Infinity;
     channel.onmessage = ({ data }) => {
-      if (this.closed || !this.peers.has(member.id)) return;
+      if (this.closed || this.peers.get(member.id)?.channel !== channel) return;
       const now = performance.now();
       if (now - windowStart >= 2000) { windowStart = now; messages = 0; }
       if (++messages > 16) return;
       const packet = decode(data);
-      if (packet?.type === 'control' && member.control && now - lastControl >= 120) {
+      if (packet?.type === 'remember') {
+        for (const [key, current] of this.rejoin) {
+          if (current.id === member.id) this.rejoin.delete(key);
+        }
+        const key = token();
+        this.rejoin.set(key, member);
+        transmit(channel, JSON.stringify({ type: 'session', key, name: member.name }));
+      } else if (packet?.type === 'leave') {
+        this.remove(member.id);
+      } else if (packet?.type === 'control' && member.control && now - lastControl >= 120) {
         const { action, time, episode } = packet;
         if (!['play', 'pause', 'seek'].includes(action)) return;
         if (action === 'seek' && (!Number.isFinite(time) || time < 0)) return;
@@ -181,6 +222,7 @@ export class PartyRoom {
     this.decide(false);
     this.ticket = this.state.link = this.state.code = '';
     this.peers.clear();
+    this.rejoin.clear();
     this.upstream = undefined;
     this.onControl = undefined;
     this.state.lines = [];

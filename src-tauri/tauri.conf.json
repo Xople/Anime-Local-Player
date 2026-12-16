@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Xish Play",
-  "version": "0.6.13",
+  "version": "0.6.15",
   "identifier": "com.localwatch.library",
   "build": {
     "beforeDevCommand": "npm run dev",

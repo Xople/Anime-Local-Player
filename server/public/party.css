@@ -110,6 +110,25 @@ h2 { font-size: 18px; font-weight: 600; line-height: 1.3; letter-spacing: -.02em
 #react[aria-expanded=true], #message:valid + #send { color: var(--accent); }
 
 #screen.expanded #shrink { display: grid; place-items: center; }
+#unmute {
+  position: absolute;
+  top: max(10px, env(safe-area-inset-top));
+  left: max(10px, env(safe-area-inset-left));
+  z-index: 2;
+  padding: 0 14px;
+  background: #101013db;
+  font-size: 14px;
+}
+#resume {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 2;
+  padding: 0 18px;
+  background: #101013db;
+  font-size: 14px;
+}
 #screen.expanded #controls {
   position: absolute;
   bottom: max(12px, env(safe-area-inset-bottom));

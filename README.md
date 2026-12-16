@@ -109,6 +109,27 @@ media sharing, download routes and local watch history.
    Chat, playback controls, room membership and unused invitations remain
    active. **End party** disconnects everyone and stops capture.
 
+With host version 0.6.15+, capture targets up to 1080p at 60 fps. The
+sender prioritizes motion and can reduce detail as the connection gets
+slower or more guests join. Each browser guest still uses host upload bandwidth.
+
+If window audio is missing, select **Use Netflix audio** in the preview or
+during sharing. This uses Windows application loopback for Xish Play’s
+separate Netflix player. It works only for Netflix opened through Xish Play,
+and sends that player's sound even if you picked a different window.
+Check for **Netflix audio detected** during playback. Windows, the device
+or protected content can still prevent sound. Guests tap **Nyalakan suara**
+to unmute on their phones. Stopping the share stops audio capture too.
+
+### Browser guest sessions (0.6.14+)
+
+After approval, reloading the same invitation in the same tab reconnects
+automatically with the name and permissions held by the host. The browser
+stores a separate rotating rejoin key in session storage. The original
+invitation stays single-use. If storage is blocked or the tab is closed,
+ask for a fresh invitation. Offline guests keep their seats until the host
+removes them or ends the room. Explicitly leaving clears the browser key.
+
 ### Protected Watch Party · Sync room (experimental, Windows 0.6.9+)
 
 Open **Watch Party** and choose **Netflix** or **DRM**. Desktop viewers
@@ -152,7 +173,7 @@ restricted networks. Protected live streams are unsupported. Sync is approximate
 3. Guests open the link in a browser and tap **Gabung**. The host has
    45 seconds to approve or decline. After either decision or timeout,
    use the fresh link for the next person. **Replace invite** revokes
-   an unused link. Refreshing or leaving requires another invitation.
+   an unused link. See browser guest sessions above for refresh behavior.
 4. Guests tap **Nyalakan suara** to enable audio. Approved guests can
    play, pause, jump ten seconds and seek together on supported videos.
    The host can toggle **Control** individually or remove a guest.

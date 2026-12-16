@@ -14,6 +14,7 @@ pub fn run() {
     tauri::Builder::default()
         .manage(mpv::controller::PlaybackSessions::default())
         .manage(phone::Sharing::default())
+        .manage(commands::audio::NetflixAudio::default())
         .manage(party::Party::default())
         .manage(stream::Stream::default())
         .on_window_event(|window, event| {
@@ -30,6 +31,9 @@ pub fn run() {
             }
         })
         .invoke_handler(main_only(tauri::generate_handler![
+            commands::audio::start_netflix_audio,
+            commands::audio::read_netflix_audio,
+            commands::audio::stop_netflix_audio,
             commands::provider::open_netflix,
             commands::provider::netflix_playback,
             party::sync_room,

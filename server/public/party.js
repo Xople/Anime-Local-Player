@@ -1,8 +1,11 @@
 'use strict';
 const el = id => document.getElementById(id);
 const video = document.querySelector('video');
-let peer, timer, caption = '';
+let peer, mediaStream, timer, caption = '';
 let nativeTrack, nativeCue;
+let resumeTimer = 0, freezeTimer = 0, frameWatchId = 0;
+let playAttempt = 0, pauseRetries = 0;
+let renderedFrames = 0, lastDecoded = -1, lastRendered = -1, stallTicks = 0, lastRecover = 0;
 
 function showCaption() {
   const enabled = el('cc').getAttribute('aria-pressed') === 'true';
@@ -34,18 +37,205 @@ function label(button, text) {
 function updateAudio() {
   el('audio').classList.toggle('audible', !video.muted);
   label(el('audio'), video.muted ? 'Nyalakan suara' : 'Bisukan');
+  el('unmute').hidden = !sharedWindow?.audio || !video.muted || !video.srcObject;
 }
 video.addEventListener('volumechange', updateAudio);
 
+function resetFreezeWatch() {
+  lastDecoded = -1;
+  lastRendered = -1;
+  stallTicks = 0;
+}
+
+function watchFrames() {
+  if (frameWatchId || !video.srcObject || typeof video.requestVideoFrameCallback !== 'function') return;
+  const step = () => {
+    renderedFrames++;
+    if (video.srcObject) frameWatchId = video.requestVideoFrameCallback(step);
+    else frameWatchId = 0;
+  };
+  frameWatchId = video.requestVideoFrameCallback(step);
+}
+
+function stopWatchingFrames() {
+  if (frameWatchId && typeof video.cancelVideoFrameCallback === 'function') {
+    video.cancelVideoFrameCallback(frameWatchId);
+  }
+  frameWatchId = 0;
+}
+
+function updateResume() {
+  const show = Boolean(peer && video.srcObject && !el('screen').hidden && video.paused && !playerScreen.nativeVideo);
+  el('resume').hidden = !show;
+}
+
+function syncAudioTracks() {
+  if (!mediaStream) return;
+  const allowAudio = !windowRoom || !!sharedWindow?.audio;
+  for (const track of mediaStream.getAudioTracks()) track.enabled = allowAudio;
+}
+
+function playVideo() {
+  if (!peer || !video.srcObject || el('screen').hidden) return;
+  const current = ++playAttempt;
+  let promise;
+  try {
+    promise = video.play();
+  } catch {
+    updateResume();
+    return;
+  }
+  if (!promise) {
+    updateResume();
+    return;
+  }
+  promise.then(() => {
+    if (current === playAttempt) updateResume();
+  }).catch(() => {
+    if (current !== playAttempt || !peer || !video.srcObject || el('screen').hidden) return;
+    if (!video.muted) {
+      video.muted = true;
+      updateAudio();
+      video.play().then(() => {
+        if (current === playAttempt) updateResume();
+      }).catch(() => {
+        if (current === playAttempt) updateResume();
+      });
+    } else {
+      updateResume();
+    }
+  });
+}
+
+function stopMediaTimers() {
+  clearTimeout(resumeTimer);
+  resumeTimer = 0;
+  clearInterval(freezeTimer);
+  freezeTimer = 0;
+  stopWatchingFrames();
+  resetFreezeWatch();
+}
+
+async function checkVideoFreeze() {
+  if (!peer || !video.srcObject || el('screen').hidden || el('room').hidden || document.hidden || playerScreen.nativeVideo) {
+    resetFreezeWatch();
+    return;
+  }
+  const rect = video.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0 || rect.bottom <= 0 || rect.top >= window.innerHeight) {
+    resetFreezeWatch();
+    return;
+  }
+  if (video.paused) {
+    playVideo();
+    return;
+  }
+  const vTrack = mediaStream?.getVideoTracks().find(t => t.readyState === 'live');
+  if (!vTrack || vTrack.muted) {
+    resetFreezeWatch();
+    return;
+  }
+  const activePeer = peer;
+  let decoded = -1;
+  try {
+    const stats = await activePeer.getStats();
+    for (const report of stats.values()) {
+      if (report.type === 'inbound-rtp' && (report.kind === 'video' || report.mediaType === 'video')) {
+        if (typeof report.framesDecoded === 'number') decoded = report.framesDecoded;
+      }
+    }
+  } catch { return; }
+  if (peer !== activePeer || !video.srcObject || el('screen').hidden || document.hidden || playerScreen.nativeVideo || decoded < 0) {
+    return;
+  }
+  const rendered = typeof video.requestVideoFrameCallback === 'function'
+    ? renderedFrames
+    : (video.getVideoPlaybackQuality?.().totalVideoFrames ?? -1);
+  if (rendered < 0) return;
+  if (lastDecoded >= 0 && decoded - lastDecoded >= 8 && rendered === lastRendered) {
+    stallTicks++;
+    if (stallTicks >= 2 && Date.now() - lastRecover > 4000) {
+      lastRecover = Date.now();
+      stallTicks = 0;
+      bindVideo(true);
+      return;
+    }
+  } else {
+    stallTicks = 0;
+  }
+  lastDecoded = decoded;
+  lastRendered = rendered;
+}
+
+function startFreezeWatch() {
+  if (!freezeTimer) freezeTimer = setInterval(checkVideoFreeze, 1000);
+}
+
+function bindVideo(force = false) {
+  if (!mediaStream) return;
+  syncAudioTracks();
+  if (force || !video.srcObject) {
+    stopWatchingFrames();
+    const tracks = mediaStream.getTracks().filter(t => t.readyState === 'live');
+    video.srcObject = new MediaStream(tracks);
+    pauseRetries = 0;
+    resetFreezeWatch();
+    watchFrames();
+  }
+  startFreezeWatch();
+  playVideo();
+}
+
+video.addEventListener('playing', () => {
+  pauseRetries = 0;
+  updateResume();
+  watchFrames();
+});
+video.addEventListener('loadedmetadata', () => {
+  if (peer && video.srcObject) playVideo();
+});
+video.addEventListener('canplay', () => {
+  if (peer && video.srcObject && video.paused) playVideo();
+});
+video.addEventListener('resize', () => {
+  if (peer && video.srcObject && video.paused) playVideo();
+});
+video.addEventListener('pause', () => {
+  if (!peer || !video.srcObject || el('screen').hidden || playerScreen.nativeVideo || document.hidden) return;
+  if (pauseRetries >= 3) {
+    updateResume();
+    return;
+  }
+  pauseRetries++;
+  clearTimeout(resumeTimer);
+  resumeTimer = setTimeout(() => {
+    if (peer && video.srcObject && !el('screen').hidden && !playerScreen.nativeVideo && !document.hidden && video.paused) {
+      playVideo();
+    }
+  }, 80);
+});
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && peer && video.srcObject && !el('screen').hidden) {
+    pauseRetries = 0;
+    resetFreezeWatch();
+    playVideo();
+  }
+});
+
 function leave(message) {
-  playerScreen.exit();
   clearTimeout(timer);
+  stopMediaTimers();
   const old = peer;
   peer = null;
+  mediaStream = null;
   old?.close();
   video.srcObject = null;
+  sharedWindow = null;
+  playerScreen.exit();
   video.muted = true;
+  pauseRetries = 0;
   updateAudio();
+  updateResume();
   el('title').textContent = 'Menunggu host';
   caption = '';
   showCaption();
@@ -68,11 +258,25 @@ let ticket, companion, windowRoom, sharedWindow;
 const defaultCompanion = el('companion').textContent;
 const defaultIntro = el('intro').textContent;
 let remote, latest, dragging = false, controls = false, toolsTimer;
+let sessionKey = '';
+
+function savedGuest() {
+  if (!sessionKey) return;
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(sessionKey));
+    if (/^[a-f0-9]{32}$/.test(saved?.key) && typeof saved.name === 'string') return saved;
+  } catch { /* Storage may be disabled. Normal invitations still work. */ }
+}
+
+function clearGuest() {
+  try { sessionStorage.removeItem(sessionKey); } catch { /* Private browsing. */ }
+}
 
 // A second invitation to the same room can change just the URL fragment.
 function readInvite() {
   if (peer) return;
   ticket = /^#(watch|sync|room)-([a-f0-9]{32})$/.exec(location.hash);
+  sessionKey = ticket ? 'xish.guest.' + location.pathname + ticket[0] : '';
   windowRoom = ticket?.[1] === 'room';
   sharedWindow = null;
   companion = windowRoom || ticket?.[1] === 'sync';
@@ -162,7 +366,13 @@ function showTools() {
     else screen.classList.remove('tools');
   }, 3800);
 }
-el('screen').addEventListener('pointerdown', showTools);
+el('screen').addEventListener('pointerdown', event => {
+  if (peer && video.srcObject && video.paused && !el('screen').hidden && !event.target?.closest?.('button, input')) {
+    pauseRetries = 0;
+    playVideo();
+  }
+  showTools();
+});
 el('screen').addEventListener('keydown', showTools);
 video.addEventListener('screenmode', () => {
   const screen = el('screen');
@@ -173,6 +383,18 @@ video.addEventListener('screenmode', () => {
     el('permission').before(el('controls'));
     screen.classList.remove('tools');
     clearTimeout(toolsTimer);
+    if (peer && video.srcObject && !screen.hidden && !playerScreen.nativeVideo) {
+      pauseRetries = 0;
+      resetFreezeWatch();
+      playVideo();
+      clearTimeout(resumeTimer);
+      resumeTimer = setTimeout(() => {
+        if (peer && video.srcObject && !screen.hidden && !playerScreen.nativeVideo && video.paused) {
+          playVideo();
+        }
+        updateResume();
+      }, 180);
+    }
   }
 });
 
@@ -258,17 +480,30 @@ el('join').onsubmit = async event => {
   event.preventDefault();
   if (peer) return;
   readInvite();
+  const saved = savedGuest();
+  if (saved) el('name').value = saved.name;
   el('enter').disabled = true;
-  el('status').textContent = 'Menghubungkan ke host…';
+  el('status').textContent = saved ? 'Masuk kembali ke ruang…' : 'Menghubungkan ke host…';
   let connection;
   try {
     peer = connection = new RTCPeerConnection({iceServers:location.protocol === 'https:' ? [{urls:'stun:stun.cloudflare.com:3478'}] : []});
-    const stream = new MediaStream();
-    if (!companion) video.srcObject = stream;
+    const stream = mediaStream = new MediaStream();
+    if (!companion) bindVideo(true);
     connection.ontrack = ({track}) => {
       if ((companion && !windowRoom) || peer !== connection) return;
-      stream.addTrack(track);
-      if (video.srcObject) video.play().catch(() => {});
+      if (!stream.getTracks().includes(track)) stream.addTrack(track);
+      syncAudioTracks();
+      if (video.srcObject instanceof MediaStream && !video.srcObject.getTracks().includes(track)) {
+        video.srcObject.addTrack(track);
+      }
+      track.addEventListener('unmute', () => {
+        if (peer !== connection) return;
+        if (video.srcObject && !el('screen').hidden) {
+          if (track.kind === 'video' && video.readyState < 2) bindVideo(true);
+          else playVideo();
+        }
+      });
+      if (video.srcObject && !el('screen').hidden) playVideo();
     };
     const channel = remote = connection.createDataChannel(companion ? 'xish-clock-v1' : 'sync');
     timer = setTimeout(() => leave('Koneksi gagal. Periksa jaringan dan coba lagi.'), 80000);
@@ -280,24 +515,37 @@ el('join').onsubmit = async event => {
       el('status').textContent = '';
       el('leave').hidden = false;
       el('social').hidden = !ticket;
-      if (!companion) video.play().catch(() => {});
+      if (ticket) {
+        try {
+          sessionStorage.setItem(sessionKey, JSON.stringify(saved || {}));
+          send({ type: 'remember' });
+        } catch { /* Keep the connection usable without session storage. */ }
+      }
+      if (!companion) playVideo();
     };
     channel.onmessage = e => {
       if (peer !== connection || typeof e.data !== 'string' || e.data.length > 65536) return;
       try {
         const packet = JSON.parse(e.data);
-        if (windowRoom && packet?.type === 'window') {
+        if (ticket && packet?.type === 'session') {
+          sessionStorage.setItem(sessionKey, JSON.stringify({ key: packet.key, name: packet.name }));
+        } else if (windowRoom && packet?.type === 'window') {
           sharedWindow = packet.active === true ? packet : null;
           el('screen').hidden = el('actions').hidden = !sharedWindow;
           el('companion').hidden = !!sharedWindow;
           if (sharedWindow) {
-            if (!video.srcObject) video.srcObject = stream;
-            video.play().catch(() => {});
-          } else {
-            playerScreen.exit();
-            video.srcObject = null;
-            video.muted = true;
+            if (!sharedWindow.audio) video.muted = true;
+            pauseRetries = 0;
+            bindVideo(!video.srcObject);
             updateAudio();
+          } else {
+            stopMediaTimers();
+            video.srcObject = null;
+            playerScreen.exit();
+            video.muted = true;
+            syncAudioTracks();
+            updateAudio();
+            updateResume();
             el('companion').textContent = packet.failed
               ? 'Tayangan tidak tersedia. Obrolan dan kontrol tetap aktif.'
               : 'Host berhenti berbagi jendela.';
@@ -325,10 +573,11 @@ el('join').onsubmit = async event => {
       setTimeout(resolve, 4500);
     });
     if (peer !== connection) return;
-    if (ticket) el('status').textContent = 'Menunggu persetujuan host…';
+    if (ticket && !saved) el('status').textContent = 'Menunggu persetujuan host…';
     const res = await fetch('offer', {method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({sdp:connection.localDescription.sdp, ticket:ticket?.[2], name:el('name').value.trim() || 'Tamu'})});
+      body:JSON.stringify({sdp:connection.localDescription.sdp, ticket:saved?.key || ticket?.[2], name:el('name').value.trim() || 'Tamu'})});
     if (peer !== connection) return;
+    if (res.status === 409 || res.status === 410) clearGuest();
     if (res.status === 409) return leave(ticket ? 'Undangan terpakai, ditolak, atau kedaluwarsa. Minta link baru dari host.' : 'Ruang penuh atau host belum siap.');
     if (res.status === 410) return leave('Ruang sudah ditutup. Minta undangan baru dari host.');
     if (res.status === 429 || res.status === 503) return leave('Host sedang sibuk. Coba gabung lagi sebentar lagi.');
@@ -338,11 +587,22 @@ el('join').onsubmit = async event => {
     if (peer === connection || !connection) leave('Gagal terhubung. Pastikan sesi masih aktif dan coba lagi.');
   }
 };
-el('leave').onclick = () => leave('Kamu telah keluar.');
+el('leave').onclick = () => {
+  clearGuest();
+  send({ type: 'leave' });
+  leave('Kamu telah keluar.');
+};
+el('resume').onclick = event => {
+  event.stopPropagation();
+  pauseRetries = 0;
+  playVideo();
+};
+el('unmute').onclick = () => el('audio').click();
 el('audio').onclick = () => {
   video.muted = !video.muted;
   updateAudio();
-  video.play().catch(() => {});
+  pauseRetries = 0;
+  playVideo();
 };
 el('cc').onclick = () => {
   const active = el('cc').getAttribute('aria-pressed') !== 'true';
@@ -351,3 +611,6 @@ el('cc').onclick = () => {
   showCaption();
 };
 window.addEventListener('pagehide', () => leave(''));
+window.addEventListener('pageshow', () => {
+  if (!peer && savedGuest()) el('join').requestSubmit();
+});

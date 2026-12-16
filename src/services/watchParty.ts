@@ -78,6 +78,46 @@ export function hostConnections(
   let handshake = 0;
   let sharedWindow: MediaStream | null = null;
 
+  async function tuneVideo(sender: RTCRtpSender) {
+    const params = sender.getParameters();
+    if (!params.encodings?.length) return;
+    const videoGuests = [...viewers].filter(v => v.peer.getTransceivers().length > 0).length;
+    const maxBitrate = Math.min(10000000, Math.floor(20000000 / Math.max(1, videoGuests)));
+    params.degradationPreference = 'maintain-framerate';
+    for (const encoding of params.encodings) {
+      encoding.maxFramerate = 60;
+      encoding.maxBitrate = maxBitrate;
+      encoding.scaleResolutionDownBy = 1;
+    }
+    await sender.setParameters(params);
+  }
+
+  function preferVideoCodecs(transceiver: RTCRtpTransceiver) {
+    const codecs = RTCRtpSender.getCapabilities?.('video')?.codecs;
+    if (!codecs?.length || !transceiver.setCodecPreferences) return;
+    const rank = (mime: string) => {
+      switch (mime.toLowerCase()) {
+        case 'video/h264': return 0;
+        case 'video/vp9': return 1;
+        case 'video/av1': return 2;
+        case 'video/vp8': return 3;
+        default: return 4;
+      }
+    };
+    const ordered = [...codecs].sort((a, b) => rank(a.mimeType) - rank(b.mimeType));
+    try { transceiver.setCodecPreferences(ordered); } catch { /* Keep default codec order if unsupported. */ }
+  }
+
+  function tuneViewers() {
+    if (!sharedWindow) return;
+    for (const { peer } of viewers) {
+      for (const sender of peer.getSenders()) {
+        // Older engines may only support the capture constraints.
+        if (sender.track?.kind === 'video') void tuneVideo(sender).catch(() => {});
+      }
+    }
+  }
+
   async function updateWindow(viewer: Viewer) {
     const { channel, peer } = viewer;
     if (channel?.readyState !== 'open') return;
@@ -89,6 +129,7 @@ export function hostConnections(
       sender.replaceTrack(tracks.find(t => t.kind === receiver.track.kind) ?? null)));
     if (!viewers.has(viewer) || sharedWindow !== stream || channel.readyState !== 'open') return;
     const failed = results.some(result => result.status === 'rejected');
+    if (stream && !failed) tuneViewers();
     try {
       // Avoid leaving a partial stream active if one track could not be sent.
       if (failed) await Promise.all(transceivers.map(({ sender }) => sender.replaceTrack(null)));
@@ -112,7 +153,8 @@ export function hostConnections(
     if (!viewers.delete(viewer)) return;
     clearTimeout(viewer.expiry);
     viewer.peer.close();
-    session.forget(viewer.id);
+    session.disconnect(viewer.id);
+    tuneViewers();
   }
 
   async function replyLocal(id: string, sdp: string) {
@@ -134,7 +176,7 @@ export function hostConnections(
     try {
       peer = new RTCPeerConnection({ iceServers: url.startsWith('https:') ? iceServers : [] });
     } catch {
-      session.forget(member.id);
+      session.disconnect(member.id);
       return reply(id, '');
     }
     const viewer: Viewer = { peer, id: member.id, expiry: window.setTimeout(() => remove(viewer), 25000) };
@@ -158,7 +200,10 @@ export function hostConnections(
     try {
       await peer.setRemoteDescription({type: 'offer', sdp: offer.sdp});
       if (windowGuest) {
-        for (const transceiver of peer.getTransceivers()) transceiver.direction = 'sendonly';
+        for (const transceiver of peer.getTransceivers()) {
+          transceiver.direction = 'sendonly';
+          if (transceiver.receiver.track?.kind === 'video') preferVideoCodecs(transceiver);
+        }
       }
       if (media) for (const track of media.getTracks()) peer.addTrack(track, media);
       await peer.setLocalDescription(await peer.createAnswer());

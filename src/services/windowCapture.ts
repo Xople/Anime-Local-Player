@@ -4,7 +4,10 @@ export async function pickWindow(signal: AbortSignal): Promise<MediaStream | und
     throw new Error('Window sharing is unavailable. Update WebView2 or use Sync room.');
   }
   const options = {
-    video: { displaySurface: 'window', frameRate: { ideal: 30, max: 30 } },
+    video: {
+      displaySurface: 'window', frameRate: { ideal: 60, max: 60 },
+      width: { ideal: 1920, max: 1920 }, height: { ideal: 1080, max: 1080 },
+    },
     audio: true,
     systemAudio: 'exclude',
     windowAudio: 'window',
@@ -24,5 +27,8 @@ export async function pickWindow(signal: AbortSignal): Promise<MediaStream | und
     throw new Error('Select a single window. Entire screens and tabs are not shared.');
   }
   signal.addEventListener('abort', stop, { once: true });
+  // Window capture defaults to preserving text detail, which can sacrifice
+  // most of the frames in a movie when bandwidth or CPU is limited.
+  video.contentHint = 'motion';
   return stream;
 }

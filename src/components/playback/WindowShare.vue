@@ -2,6 +2,7 @@
 import { onBeforeUnmount, ref, shallowRef } from 'vue';
 import { PhMonitorArrowUp, PhStop, PhBroadcast, PhSpeakerHigh, PhSpeakerSlash } from '@phosphor-icons/vue';
 import { pickWindow } from '@/services/windowCapture';
+import { netflixAudio } from '@/services/netflixAudio';
 
 const props = defineProps<{ publish: (stream: MediaStream | null) => void }>();
 const emit = defineEmits<{ preview: [value: boolean] }>();
@@ -10,6 +11,9 @@ const live = ref(false);
 const choosing = ref(false);
 const ready = ref(false);
 const audio = ref(false);
+const addingAudio = ref(false);
+const appAudio = ref(false);
+const soundDetected = ref(false);
 const error = ref('');
 let capture: AbortController | undefined;
 
@@ -19,6 +23,7 @@ function stop(reason = '') {
   if (live.value) props.publish(null);
   stream.value = undefined;
   choosing.value = ready.value = audio.value = live.value = false;
+  addingAudio.value = appAudio.value = soundDetected.value = false;
   error.value = reason;
   emit('preview', false);
 }
@@ -37,6 +42,7 @@ async function choose() {
     const sound = media.getAudioTracks()[0];
     audio.value = sound?.readyState === 'live';
     sound?.addEventListener('ended', () => {
+      if (appAudio.value) return;
       audio.value = false;
       if (live.value) props.publish(media);
     }, { signal });
@@ -50,6 +56,33 @@ async function choose() {
         ? ''
         : 'Cannot capture this window. Try another window or keep watching in sync.');
     } else stop(String(err instanceof Error ? err.message : err));
+  }
+}
+
+async function addAudio() {
+  const media = stream.value;
+  if (!media || !capture || addingAudio.value || appAudio.value) return;
+  const { signal } = capture;
+  error.value = '';
+  addingAudio.value = true;
+  try {
+    const track = await netflixAudio(signal, value => { soundDetected.value = value; }, reason => {
+      error.value = reason;
+      audio.value = appAudio.value = false;
+      if (live.value) props.publish(media);
+    });
+    if (!track || signal.aborted) return;
+    for (const old of media.getAudioTracks()) {
+      media.removeTrack(old);
+      old.stop();
+    }
+    media.addTrack(track);
+    audio.value = appAudio.value = true;
+    if (live.value) props.publish(media);
+  } catch (err) {
+    if (!signal.aborted) error.value = String(err);
+  } finally {
+    if (!signal.aborted) addingAudio.value = false;
   }
 }
 
@@ -90,8 +123,14 @@ onBeforeUnmount(() => stop());
         @loadeddata="ready = true" @error="stop('Preview unavailable. Try another window.')"></video>
       <p class="sound">
         <PhSpeakerHigh v-if="audio" :size="17" /><PhSpeakerSlash v-else :size="17" />
-        {{ audio ? 'Audio track included · Preview muted' : 'No audio track · Guests will only see video' }}
+        <span v-if="appAudio">{{ soundDetected ? 'Netflix audio detected' : 'Netflix connected · Waiting for sound' }} · Preview muted</span>
+        <span v-else>{{ audio ? 'Window audio included · Preview muted' : 'No window audio' }}</span>
+        <button v-if="!appAudio" class="button secondary" :disabled="addingAudio" type="button" @click="addAudio">
+          {{ addingAudio ? 'Connecting…' : 'Use Netflix audio' }}
+        </button>
       </p>
+      <p v-if="!appAudio">If sound is missing, share audio from Xish Play’s Netflix player. This sends that player’s sound even when sharing a different window.</p>
+      <p v-if="error" role="alert">{{ error }}</p>
     </div>
     <p v-if="!live">Share only content you have permission to show. If the preview is black, cancel to stay in sync.</p>
   </section>
@@ -104,6 +143,7 @@ p { color: var(--muted); font-size: 13px; line-height: 1.5; }
 p[role=alert] { color: var(--danger); }
 header, strong, .actions, .sound { display: flex; align-items: center; gap: 8px; }
 header { justify-content: space-between; flex-wrap: wrap; }
+.sound { flex-wrap: wrap; }
 strong { font-size: 18px; letter-spacing: -.02em; }
 video { width: 100%; max-height: 58dvh; aspect-ratio: 16/9; object-fit: contain; border-radius: 12px; background: #050507; }
 </style>

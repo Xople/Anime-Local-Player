@@ -102,3 +102,57 @@ test('Netflix room invitations allow window sharing while retaining a desktop sy
   assert.equal(new PartyRoom(false, true, true).windowSharing, false);
   room.close();
 });
+
+function remember(room, member) {
+  const sent = [];
+  const channel = { readyState: 'open', bufferedAmount: 0, send: data => sent.push(JSON.parse(data)) };
+  room.attach(member, channel, () => room.disconnect(member.id));
+  channel.onmessage({ data: JSON.stringify({ type: 'remember' }) });
+  return { channel, key: sent.find(packet => packet.type === 'session').key };
+}
+
+test('reload rotates a private key, keeps host permissions and cannot reuse a public invite', async () => {
+  const room = open(true, true);
+  const invitation = key(room);
+  const guest = await accept(room, false);
+  const initial = remember(room, guest);
+  const next = key(room);
+  assert.notEqual(initial.key, invitation);
+  assert.equal(await room.admit(invitation, 'Replay'), undefined);
+  const resumed = await room.admit(initial.key, 'Changed name');
+  assert.equal(await room.admit(initial.key, 'Concurrent'), undefined);
+  assert.equal(resumed.name, 'Friend');
+  assert.equal(resumed.control, false);
+  assert.equal(key(room), next);
+  const renewed = remember(room, resumed);
+  assert.notEqual(renewed.key, initial.key);
+  assert.equal(await room.admit(initial.key, 'Replay'), undefined);
+  room.disconnect(guest.id);
+  assert.equal(room.state.guests.length, 1);
+  room.remove(resumed.id);
+  assert.equal(await room.admit(renewed.key, 'Replay'), undefined);
+  room.close();
+});
+
+test('offline seat can resume in a full room until removed or explicitly left', async () => {
+  const room = open();
+  const first = await accept(room);
+  const ticket = remember(room, first).key;
+  for (let i = 0; i < 3; i++) await accept(room);
+  room.disconnect(first.id);
+  assert.equal(room.state.link, '');
+  room.permission(first, false);
+  const member = await room.admit(ticket, 'Friend');
+  assert.equal(member.control, false);
+  const current = remember(room, member);
+  assert.equal(room.state.guests.length, 4);
+  current.channel.onmessage({ data: JSON.stringify({ type: 'leave' }) });
+  assert.equal(await room.admit(current.key, 'Friend'), undefined);
+  assert.equal(room.state.guests.length, 3);
+  const last = await accept(room);
+  const saved = remember(room, last);
+  room.disconnect(last.id);
+  room.remove(last.id);
+  assert.equal(await room.admit(saved.key, 'Replay'), undefined);
+  room.close();
+});

@@ -21,6 +21,9 @@ function picker(t, stream) {
     value: {
       async getDisplayMedia(options) {
         assert.equal(options.video.displaySurface, 'window');
+        assert.equal(options.video.width.max, 1920);
+        assert.equal(options.video.height.max, 1080);
+        assert.equal(options.video.frameRate.max, 60);
         assert.equal(options.systemAudio, 'exclude');
         assert.equal(options.windowAudio, 'window');
         return stream;
@@ -60,6 +63,7 @@ test('ending a preview or live share releases video and audio', async t => {
   picker(t, stream);
   const capture = new AbortController();
   assert.equal(await pickWindow(capture.signal), stream);
+  assert.equal(stream.getVideoTracks()[0].contentHint, 'motion');
   assert.ok(!stream.stopped());
   capture.abort();
   assert.ok(stream.stopped());

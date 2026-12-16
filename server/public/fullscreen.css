@@ -1,4 +1,6 @@
-#screen { position: relative; background: black; border-radius: 10px; overflow: hidden; }
+#screen { position: relative; background: black; border-radius: 10px; }
+#screen video { border-radius: inherit; object-fit: contain; background: black; }
+#screen:not(.expanded) video { transform: translateZ(0); }
 html.watching-full, html.watching-full body { overflow: hidden; }
 #screen.expanded {
   position: fixed;
@@ -15,6 +17,7 @@ html.watching-full, html.watching-full body { overflow: hidden; }
   max-height: none;
   object-fit: contain;
   border-radius: 0;
+  transform: none;
 }
 #shrink {
   display: none;
