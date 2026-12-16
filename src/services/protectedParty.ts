@@ -19,6 +19,11 @@ interface Options {
   failure: (reason: string) => void;
 }
 
+interface WindowShare {
+  stream: MediaStream;
+  linkPlayback: boolean;
+}
+
 function valid(p: Playback) {
   return p && typeof p.episode === 'string' && /^(?:[0-9]{1,16}|[0-9a-f]{64})$/.test(p.episode)
     && typeof p.paused === 'boolean' && Number.isFinite(p.time) && Number.isFinite(p.duration)
@@ -60,13 +65,28 @@ const waiting = (video?: HTMLVideoElement) => video
   ? 'Waiting for a video with a fixed duration.'
   : 'Open Netflix and play an episode in Xish Play.';
 
-export async function createParty(opts: Options) {
+export async function createParty(opts: Options, share?: WindowShare) {
   const { signal, status, video } = opts;
   const invite = await invoke<PartyInvite>('sync_room');
   const room = new URL(invite.url).pathname.split('/')[1]!;
   const episode = await fingerprint(room, opts.manifest);
   if (signal.aborted) return;
-  const connection = hostConnections(invite, null, opts.session, opts.failure);
+  // Only the separate, explicitly confirmed window picker can supply media.
+  // Sync rooms always negotiate a data channel alone.
+  let last: Playback | null = null;
+  const connection = hostConnections(invite, share?.stream ?? null, opts.session, opts.failure, () => {
+    if (share) publish(last);
+  });
+  signal.addEventListener('abort', connection.close, { once: true });
+  function publish(state: Playback | null) {
+    last = state;
+    connection.send(JSON.stringify(share ? {
+      ...state, windowShare: true,
+      audio: share.stream.getAudioTracks().some(track => track.readyState === 'live'),
+    } : state));
+  }
+  share?.stream.getAudioTracks()[0]?.addEventListener('ended', () => publish(last), { signal });
+  if (share && !share.linkPlayback) return;
   let busy = false;
   let requested: Control | undefined;
   opts.session.onControl = command => {
@@ -90,11 +110,11 @@ export async function createParty(opts: Options) {
       }
       if (signal.aborted) return;
       const ready = state && valid(state) ? state : null;
-      connection.send(JSON.stringify(ready));
+      publish(ready);
       status(ready ? (ready.paused ? 'Paused' : 'Playing') : waiting(video));
     } catch (err) {
       if (!signal.aborted) {
-        connection.send('null');
+        publish(null);
         status(String(err));
       }
     } finally { busy = false; }
@@ -103,10 +123,7 @@ export async function createParty(opts: Options) {
   for (const event of ['playing', 'pause', 'seeked', 'ratechange', 'ended', 'waiting']) {
     video?.addEventListener(event, broadcast, { signal });
   }
-  signal.addEventListener('abort', () => {
-    clearInterval(timer);
-    connection.close();
-  }, { once: true });
+  signal.addEventListener('abort', () => clearInterval(timer), { once: true });
   void broadcast();
 }
 

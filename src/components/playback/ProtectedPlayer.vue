@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { invoke } from '@tauri-apps/api/core';
 import { PhArrowLeft, PhArrowSquareOut, PhLockKey, PhPlay } from '@phosphor-icons/vue';
 import ProtectedParty from './ProtectedParty.vue';
+import WindowShare from './WindowShare.vue';
 import { httpsUrl, loadProtected, supports, type System } from '@/services/protectedVideo';
 
 const props = defineProps<{ solo: boolean; netflixMode: boolean }>();
@@ -15,6 +16,8 @@ const supported = ref<boolean>();
 const opening = ref(false);
 const playing = ref(false);
 const inParty = ref(false);
+const sharing = ref(false);
+watch(sharing, value => emit('expand', value));
 watch(inParty, value => emit('active', value));
 const status = ref('');
 const error = ref('');
@@ -126,8 +129,9 @@ onBeforeUnmount(() => {
       </select>
     </label>
     <p v-if="error" class="alert error" role="alert">{{ error }}</p>
-    <ProtectedParty v-if="!solo && netflixMode" @active="inParty = $event" />
-    <form v-if="netflixMode" @submit.prevent="launchNetflix">
+    <WindowShare v-if="!solo && netflixMode && !inParty" @active="sharing = $event" />
+    <ProtectedParty v-if="!solo && netflixMode && !sharing" @active="inParty = $event" />
+    <form v-if="netflixMode && !sharing" @submit.prevent="launchNetflix">
       <label>Netflix link (optional)
         <input type="url" v-model="netflix" maxlength="2048" spellcheck="false" autocomplete="off"
           placeholder="https://www.netflix.com/title/…" @input="error = ''" />
@@ -137,7 +141,7 @@ onBeforeUnmount(() => {
         <PhArrowSquareOut :size="18" /> {{ opening ? 'Opening…' : 'Open Netflix' }}
       </button>
     </form>
-    <form v-else @submit.prevent="play" @input="error = ''">
+    <form v-else-if="!netflixMode" @submit.prevent="play" @input="error = ''">
       <div class="availability">
         <span role="status">{{ supported === undefined ? 'Checking device…' : supported ? source + ' detected' : source + ' unavailable on this device' }}</span>
         <button type="button" class="sample" :disabled="!supported" @click="example">Use test links</button>

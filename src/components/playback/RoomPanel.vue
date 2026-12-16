@@ -4,7 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { PhArrowClockwise, PhCopy, PhPaperPlaneTilt, PhQrCode, PhX } from '@phosphor-icons/vue';
 import { reactions, type PartyRoom } from '@/services/partyRoom';
 
-const { room } = defineProps<{ room: PartyRoom }>();
+const { room, playback = true } = defineProps<{ room: PartyRoom; playback?: boolean }>();
 const state = room.state;
 const allow = ref(true);
 const draft = ref('');
@@ -75,9 +75,9 @@ onBeforeUnmount(() => {
       </div>
       <div v-if="state.request" class="request">
         <p role="alert"><bdi>{{ state.request.name }}</bdi> wants to join · {{ seconds }}s</p>
-        <label><input v-model="allow" type="checkbox" /> Allow playback controls</label>
+        <label v-if="playback"><input v-model="allow" type="checkbox" /> Allow playback controls</label>
         <div class="row">
-          <button class="button primary approve" @click="room.decide(true, allow)">Approve</button>
+          <button class="button primary approve" @click="room.decide(true, playback && allow)">Approve</button>
           <button class="button secondary decline" @click="room.decide(false)">Decline</button>
         </div>
       </div>
@@ -95,7 +95,7 @@ onBeforeUnmount(() => {
       <div class="row guest" v-for="guest in state.guests" :key="guest.id">
         <bdi>{{ guest.name }}</bdi>
         <template v-if="guest.connected">
-          <label><input type="checkbox" :checked="guest.control" @change="room.permission(guest, !guest.control)" /> Control</label>
+          <label v-if="playback"><input type="checkbox" :checked="guest.control" @change="room.permission(guest, !guest.control)" /> Control</label>
           <button class="flat" :aria-label="'Remove ' + guest.name" @click="room.remove(guest.id)"><PhX :size="16" /></button>
         </template>
         <small v-else>Connecting…</small>

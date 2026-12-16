@@ -92,7 +92,30 @@ media sharing, download routes and local watch history.
   key system availability. A usable license, codec and compatible display are
   still required for each title.
 
-### Protected Watch Party (experimental, Windows 0.6.9+)
+### Share a window (experimental, Windows 0.6.11+)
+
+In **Watch Party → Netflix**, sign in and start playback before choosing
+**Share window**. Select one window in the system picker. Only share content
+you have permission to show. The private preview shows the actual capture.
+Netflix or Windows can block video or audio. If the picture is black, cancel
+and use **Sync room** with independent access on each device.
+
+1. Check the picture and audio indicator. Guests see everything visible in
+   that window, including any private details you open later. Never select
+   the window containing your invitation. Xish Play requests window audio
+   where supported and does not request the microphone.
+2. Optionally select **Link Netflix playback controls** for the Netflix
+   player opened by Xish Play. This shares episode timing and ID and lets
+   you grant individual playback permission. It cannot control a separate
+   browser or send mouse or keyboard input.
+3. Select **Start sharing**, send the single-use link, then approve the
+   guest. Guests use their phone browser. Video and available audio travel
+   directly over WebRTC. If you need subtitles, turn them on in the source
+   window. Guests can use fullscreen, chat and reactions.
+4. **Stop sharing** ends the room and releases capture. Closing the captured
+   window or stopping capture from the system picker also ends the room.
+
+### Protected Watch Party · Sync room (experimental, Windows 0.6.9+)
 
 Open **Watch Party** and choose **Netflix** or **DRM**. Desktop viewers
 need Xish Play 0.6.9 or later and independent access to the same video.

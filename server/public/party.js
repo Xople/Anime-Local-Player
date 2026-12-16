@@ -77,6 +77,7 @@ function readInvite() {
     ? 'Pendamping nobar tanpa video. Ikut mengobrol dan kendalikan pemutar host jika diizinkan. Link berlaku satu kali.'
     : 'Undangan sekali pakai. Tunggu persetujuan host setelah bergabung.';
   el('screen').hidden = el('audio').hidden = el('actions').hidden = companion;
+  el('cc').hidden = false;
   el('companion').hidden = !companion;
 }
 
@@ -219,8 +220,16 @@ function render(state) {
     } else list.scrollTop = list.scrollHeight;
     return;
   }
+  const shared = !companion && state?.windowShare === true;
+  el('cc').hidden = shared;
+  el('audio').hidden = companion || (shared && !state.audio);
   latest = state && Number.isFinite(state.time) ? state : null;
   updateControls();
+  if (shared) {
+    el('title').textContent = state.audio ? 'Berbagi jendela' : 'Berbagi jendela · Tanpa audio';
+    if (!latest) el('time').textContent = 'Langsung';
+    return;
+  }
   if (!latest) {
     el('netflix').hidden = true;
     el('title').textContent = 'Menunggu host';
