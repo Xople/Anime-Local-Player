@@ -1,6 +1,6 @@
 [package]
 name = "local-watch-library"
-version = "0.6.9"
+version = "0.6.10"
 description = "Xish Play desktop app"
 authors = ["Xish Play"]
 edition = "2021"

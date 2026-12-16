@@ -26,6 +26,17 @@ function showCaption() {
 }
 video.addEventListener('screenmode', showCaption);
 
+function label(button, text) {
+  button.title = text;
+  button.setAttribute('aria-label', text);
+}
+
+function updateAudio() {
+  el('audio').classList.toggle('audible', !video.muted);
+  label(el('audio'), video.muted ? 'Nyalakan suara' : 'Bisukan');
+}
+video.addEventListener('volumechange', updateAudio);
+
 function leave(message) {
   playerScreen.exit();
   clearTimeout(timer);
@@ -34,7 +45,7 @@ function leave(message) {
   old?.close();
   video.srcObject = null;
   video.muted = true;
-  el('audio').textContent = 'Nyalakan suara';
+  updateAudio();
   el('title').textContent = 'Menunggu host';
   caption = '';
   showCaption();
@@ -43,8 +54,10 @@ function leave(message) {
   dragging = controls = false;
   el('messages').replaceChildren();
   el('message').value = '';
-  el('social').hidden = el('playback').hidden = true;
-  el('room').after(el('status'));
+  el('leave').hidden = el('social').hidden = el('netflix').hidden = true;
+  expand('chat', true);
+  expand('react', false);
+  updateControls();
   el('status').textContent = message;
   el('enter').disabled = false;
   el('join').hidden = false;
@@ -63,7 +76,7 @@ function readInvite() {
   el('intro').textContent = !ticket ? defaultIntro : companion
     ? 'Pendamping nobar tanpa video. Ikut mengobrol dan kendalikan pemutar host jika diizinkan. Link berlaku satu kali.'
     : 'Undangan sekali pakai. Tunggu persetujuan host setelah bergabung.';
-  el('screen').hidden = el('actions').hidden = companion;
+  el('screen').hidden = el('audio').hidden = el('actions').hidden = companion;
   el('companion').hidden = !companion;
 }
 
@@ -83,17 +96,28 @@ function send(packet) {
 
 function clock(time) {
   const seconds = Math.floor(time);
-  return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor(seconds / 60) % 60;
+  const pad = value => String(value).padStart(2, '0');
+  return (hours ? hours + ':' + pad(minutes) : minutes) + ':' + pad(seconds % 60);
 }
 
 function updateControls() {
-  el('playback').hidden = !controls || !latest;
-  el('permission').hidden = !ticket;
-  el('permission').textContent = controls ? 'Kamu bisa mengatur pemutaran bersama.' : 'Kontrol pemutaran dinonaktifkan host.';
+  const interactive = controls && !!latest;
+  const fixed = Number.isFinite(latest?.duration) && latest.duration > 0;
+  el('playback').hidden = !interactive;
+  el('permission').hidden = !ticket || controls || !latest;
+  el('seek').hidden = !interactive || !fixed;
+  if (el('seek').hidden) dragging = false;
+  if (!dragging) {
+    const duration = fixed ? ' / ' + clock(latest.duration) : '';
+    const paused = latest?.paused && !interactive ? ' · Dijeda' : '';
+    el('time').textContent = latest ? clock(latest.time) + duration + paused : '';
+  }
   if (!latest) return;
-  el('toggle').textContent = latest.paused ? 'Putar' : 'Jeda';
-  const fixed = Number.isFinite(latest.duration) && latest.duration > 0;
-  el('seek').hidden = el('forward').disabled = el('rewind').disabled = !fixed;
+  label(el('toggle'), latest.paused ? 'Putar' : 'Jeda');
+  el('toggle').classList.toggle('playing', !latest.paused);
+  el('forward').disabled = el('rewind').disabled = !fixed;
   if (fixed && !dragging) {
     el('seek').max = Math.floor(latest.duration);
     el('seek').value = latest.time;
@@ -112,7 +136,8 @@ el('rewind').onclick = () => command('seek', latest.time - 10);
 el('forward').onclick = () => command('seek', latest.time + 10);
 el('seek').oninput = () => {
   dragging = true;
-  el('status').textContent = clock(el('seek').value);
+  el('time').textContent = clock(el('seek').value);
+  el('seek').setAttribute('aria-valuetext', el('time').textContent);
 };
 el('seek').onchange = () => {
   dragging = false;
@@ -122,27 +147,39 @@ el('seek').onpointercancel = () => { dragging = false; };
 
 function showTools() {
   const screen = el('screen');
-  if (!screen.classList.contains('expanded') || !controls) return;
+  if (!screen.classList.contains('expanded')) return;
   screen.classList.add('tools');
   clearTimeout(toolsTimer);
   toolsTimer = setTimeout(() => {
-    if (dragging) showTools();
+    if (dragging || el('controls').querySelector(':focus-visible')) showTools();
     else screen.classList.remove('tools');
   }, 3800);
 }
 el('screen').addEventListener('pointerdown', showTools);
+el('screen').addEventListener('keydown', showTools);
 video.addEventListener('screenmode', () => {
   const screen = el('screen');
   if (screen.classList.contains('expanded')) {
-    screen.append(el('status'), el('playback'));
+    screen.append(el('controls'));
     showTools();
   } else {
-    el('permission').before(el('playback'));
-    if (!el('room').hidden) el('permission').before(el('status'));
+    el('permission').before(el('controls'));
     screen.classList.remove('tools');
+    clearTimeout(toolsTimer);
   }
 });
 
+function expand(id, open) {
+  const button = el(id);
+  button.setAttribute('aria-expanded', String(open));
+  el(button.getAttribute('aria-controls')).hidden = !open;
+  if (id === 'chat' && open) {
+    el('unread').textContent = '';
+    el('messages').scrollTop = el('messages').scrollHeight;
+  }
+}
+el('chat').onclick = () => expand('chat', el('thread').hidden);
+el('react').onclick = () => expand('react', el('reactions').hidden);
 el('compose').onsubmit = event => {
   event.preventDefault();
   const text = el('message').value.trim();
@@ -152,7 +189,11 @@ el('compose').onsubmit = event => {
 for (const text of ['❤️', '😂', '😮', '👏', '😭', '🔥']) {
   const button = document.createElement('button');
   button.textContent = text;
-  button.onclick = () => send({ type: 'chat', text, reaction: true });
+  button.onclick = () => {
+    send({ type: 'chat', text, reaction: true });
+    expand('react', false);
+    el('react').focus({ preventScroll: true });
+  };
   el('reactions').append(button);
 }
 
@@ -172,7 +213,10 @@ function render(state) {
     const list = el('messages');
     list.append(item);
     if (list.childElementCount > 80) list.firstChild.remove();
-    list.scrollTop = list.scrollHeight;
+    if (el('thread').hidden) {
+      const unread = el('unread');
+      unread.textContent = String(Number(unread.textContent) + 1);
+    } else list.scrollTop = list.scrollHeight;
     return;
   }
   latest = state && Number.isFinite(state.time) ? state : null;
@@ -180,7 +224,8 @@ function render(state) {
   if (!latest) {
     el('netflix').hidden = true;
     el('title').textContent = 'Menunggu host';
-    el('status').textContent = 'Host belum memutar video.';
+    caption = '';
+    showCaption();
     return;
   }
   const netflix = companion && /^\d{1,16}$/.test(state.episode);
@@ -189,8 +234,6 @@ function render(state) {
     el('netflix').href = 'https://www.netflix.com/watch/' + state.episode;
   }
   el('title').textContent = companion ? (netflix ? 'Netflix' : 'Video terlindungi') : state.title;
-  const duration = Number.isFinite(state.duration) ? ' / ' + clock(state.duration) : '';
-  if (!dragging) el('status').textContent = clock(state.time) + duration + (state.paused ? ' · Dijeda' : ' · Sedang diputar');
   caption = state.cue || '';
   showCaption();
 }
@@ -218,7 +261,8 @@ el('join').onsubmit = async event => {
       clearTimeout(timer);
       el('join').hidden = true;
       el('room').hidden = false;
-      el('permission').before(el('status'));
+      el('status').textContent = '';
+      el('leave').hidden = false;
       el('social').hidden = !ticket;
       if (!companion) video.play().catch(() => {});
     };
@@ -259,13 +303,13 @@ el('join').onsubmit = async event => {
 el('leave').onclick = () => leave('Kamu telah keluar.');
 el('audio').onclick = () => {
   video.muted = !video.muted;
-  el('audio').textContent = video.muted ? 'Nyalakan suara' : 'Bisukan';
+  updateAudio();
   video.play().catch(() => {});
 };
 el('cc').onclick = () => {
   const active = el('cc').getAttribute('aria-pressed') !== 'true';
   el('cc').setAttribute('aria-pressed', String(active));
-  el('cc').textContent = active ? 'Subtitle aktif' : 'Subtitle mati';
+  el('cc').title = active ? 'Matikan subtitle' : 'Nyalakan subtitle';
   showCaption();
 };
 window.addEventListener('pagehide', () => leave(''));
