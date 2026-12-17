@@ -49,6 +49,9 @@ async function choose() {
     stream.value = media;
     choosing.value = false;
     emit('preview', true);
+    // Prefer direct WASAPI loopback from Xish Play's Netflix window when open,
+    // since Chromium's windowAudio can mute or distort same-app WebView2 audio.
+    void addAudio(true);
   } catch (err) {
     if (signal.aborted) return;
     if (err instanceof DOMException) {
@@ -59,11 +62,11 @@ async function choose() {
   }
 }
 
-async function addAudio() {
+async function addAudio(auto = false) {
   const media = stream.value;
   if (!media || !capture || addingAudio.value || appAudio.value) return;
   const { signal } = capture;
-  error.value = '';
+  if (!auto) error.value = '';
   addingAudio.value = true;
   try {
     const track = await netflixAudio(signal, value => { soundDetected.value = value; }, reason => {
@@ -80,7 +83,7 @@ async function addAudio() {
     audio.value = appAudio.value = true;
     if (live.value) props.publish(media);
   } catch (err) {
-    if (!signal.aborted) error.value = String(err);
+    if (!auto && !signal.aborted) error.value = String(err);
   } finally {
     if (!signal.aborted) addingAudio.value = false;
   }
@@ -125,7 +128,7 @@ onBeforeUnmount(() => stop());
         <PhSpeakerHigh v-if="audio" :size="17" /><PhSpeakerSlash v-else :size="17" />
         <span v-if="appAudio">{{ soundDetected ? 'Netflix audio detected' : 'Netflix connected · Waiting for sound' }} · Preview muted</span>
         <span v-else>{{ audio ? 'Window audio included · Preview muted' : 'No window audio' }}</span>
-        <button v-if="!appAudio" class="button secondary" :disabled="addingAudio" type="button" @click="addAudio">
+        <button v-if="!appAudio" class="button secondary" :disabled="addingAudio" type="button" @click="addAudio()">
           {{ addingAudio ? 'Connecting…' : 'Use Netflix audio' }}
         </button>
       </p>

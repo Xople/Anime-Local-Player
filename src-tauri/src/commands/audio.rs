@@ -96,7 +96,7 @@ pub async fn start_netflix_audio(
     state: State<'_, NetflixAudio>,
 ) -> Result<String, String> {
     let pid = provider_pid(&app).await?;
-    let (tx, mut packets) = mpsc::channel(5);
+    let (tx, mut packets) = mpsc::channel(16);
     std::thread::Builder::new()
         .name("window-audio".into())
         .spawn(move || {

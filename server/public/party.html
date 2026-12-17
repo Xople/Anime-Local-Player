@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
   <meta name="theme-color" content="#0c0c10">
   <title>Nobar · Xish Play</title>
   <link rel="icon" href="mark.png">
@@ -88,16 +88,18 @@
         </h3>
         <div id="thread">
           <div id="messages" role="log" aria-live="polite" aria-label="Pesan"></div>
-          <div id="reactions" hidden role="group" aria-label="Reaksi"></div>
-          <form id="compose">
-            <button id="react" aria-label="Reaksi" title="Reaksi" type="button" aria-expanded="false" aria-controls="reactions">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 10h.1m5.8 0h.1m-6 4a3.75 3.75 0 0 0 6 0"/></svg>
-            </button>
-            <input id="message" aria-label="Pesan" placeholder="Tulis pesan…" maxlength="300" autocomplete="off" required>
-            <button id="send" aria-label="Kirim pesan" title="Kirim pesan" type="submit">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4l18 8-18 8 3-8zM6 12h14"/></svg>
-            </button>
-          </form>
+          <div id="dock">
+            <div id="reactions" hidden role="group" aria-label="Reaksi"></div>
+            <form id="compose">
+              <button id="react" aria-label="Reaksi" title="Reaksi" type="button" aria-expanded="false" aria-controls="reactions">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 10h.1m5.8 0h.1m-6 4a3.75 3.75 0 0 0 6 0"/></svg>
+              </button>
+              <input id="message" aria-label="Pesan" placeholder="Tulis pesan…" maxlength="300" autocomplete="off" required>
+              <button id="send" aria-label="Kirim pesan" title="Kirim pesan" type="submit">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4l18 8-18 8 3-8zM6 12h14"/></svg>
+              </button>
+            </form>
+          </div>
         </div>
       </section>
     </section>

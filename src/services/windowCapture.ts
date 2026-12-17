@@ -8,7 +8,12 @@ export async function pickWindow(signal: AbortSignal): Promise<MediaStream | und
       displaySurface: 'window', frameRate: { ideal: 60, max: 60 },
       width: { ideal: 1920, max: 1920 }, height: { ideal: 1080, max: 1080 },
     },
-    audio: true,
+    audio: {
+      echoCancellation: false,
+      noiseSuppression: false,
+      autoGainControl: false,
+      restrictOwnAudio: false,
+    },
     systemAudio: 'exclude',
     windowAudio: 'window',
     monitorTypeSurfaces: 'exclude',

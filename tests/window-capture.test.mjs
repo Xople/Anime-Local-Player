@@ -24,6 +24,10 @@ function picker(t, stream) {
         assert.equal(options.video.width.max, 1920);
         assert.equal(options.video.height.max, 1080);
         assert.equal(options.video.frameRate.max, 60);
+        assert.equal(options.audio.echoCancellation, false);
+        assert.equal(options.audio.noiseSuppression, false);
+        assert.equal(options.audio.autoGainControl, false);
+        assert.equal(options.audio.restrictOwnAudio, false);
         assert.equal(options.systemAudio, 'exclude');
         assert.equal(options.windowAudio, 'window');
         return stream;

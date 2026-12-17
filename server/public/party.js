@@ -343,8 +343,8 @@ function command(action, time) {
 }
 
 el('toggle').onclick = () => command(latest?.paused ? 'play' : 'pause');
-el('rewind').onclick = () => command('seek', latest.time - 10);
-el('forward').onclick = () => command('seek', latest.time + 10);
+el('rewind').onclick = () => { if (latest) command('seek', latest.time - 10); };
+el('forward').onclick = () => { if (latest) command('seek', latest.time + 10); };
 el('seek').oninput = () => {
   dragging = true;
   el('time').textContent = clock(el('seek').value);

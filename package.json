@@ -1,7 +1,7 @@
 {
   "name": "local-watch-library",
   "private": true,
-  "version": "0.6.15",
+  "version": "0.6.16",
   "type": "module",
   "description": "Xish Play desktop player for movies, series, and personal videos.",
   "scripts": {

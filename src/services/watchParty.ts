@@ -108,12 +108,20 @@ export function hostConnections(
     try { transceiver.setCodecPreferences(ordered); } catch { /* Keep default codec order if unsupported. */ }
   }
 
+  async function tuneAudio(sender: RTCRtpSender) {
+    const params = sender.getParameters();
+    if (!params.encodings?.length) return;
+    for (const encoding of params.encodings) encoding.maxBitrate = 128000;
+    await sender.setParameters(params);
+  }
+
   function tuneViewers() {
     if (!sharedWindow) return;
     for (const { peer } of viewers) {
       for (const sender of peer.getSenders()) {
         // Older engines may only support the capture constraints.
         if (sender.track?.kind === 'video') void tuneVideo(sender).catch(() => {});
+        else if (sender.track?.kind === 'audio') void tuneAudio(sender).catch(() => {});
       }
     }
   }
