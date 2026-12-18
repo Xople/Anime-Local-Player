@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router';
 import { invoke } from '@tauri-apps/api/core';
 import { PhFilmStrip, PhLinkSimple, PhLockKey, PhMonitorPlay, PhPlay, PhUsersThree } from '@phosphor-icons/vue';
-import { attachStream, videoUrl } from '@/services/videoStream';
+import { attachStream, canInspectPage, isVjobaio, videoUrl } from '@/services/videoStream';
 import ProtectedPlayer from './ProtectedPlayer.vue';
 import PartyConnection from './PartyConnection.vue';
 import RoomPanel from './RoomPanel.vue';
@@ -31,6 +31,7 @@ const syncing = ref(false);
 const playback = usePlaybackStore();
 const settings = useSettingsStore();
 const address = ref('');
+const findOnPage = ref(false);
 const streamTitle = ref('');
 const link = computed(() => videoUrl(address.value));
 const playingTitle = computed(() => active.value?.title ?? (streamTitle.value.trim() || 'Video stream'));
@@ -114,6 +115,7 @@ async function localMedia(room: PartyInvite, item: VideoItem, signal: AbortSigna
 async function start() {
   const item = urlMode.value ? undefined : selected.value;
   const url = urlMode.value ? link.value : null;
+  const inspectPage = isVjobaio(url) || (findOnPage.value && canInspectPage(url));
   if (controller || (!item && !url)) return;
   if (item && solo.value) {
     error.value = '';
@@ -139,7 +141,7 @@ async function start() {
     invite.value = room;
     const source = item && room ? await localMedia(room, item, signal) : null;
     if (signal.aborted) return;
-    status.value = url ? 'Loading the stream…' : 'Loading the player…';
+    status.value = inspectPage ? 'Finding the video on the page…' : url ? 'Loading the stream…' : 'Loading the player…';
     await nextTick();
     if (signal.aborted || !player.value) return;
     const video = player.value;
@@ -170,7 +172,7 @@ async function start() {
       if (!signal.aborted) fail(url ? 'Cannot play this link. Check the direct video URL, access, and codec.' :
         'Playback failed. Try compatibility mode with FFmpeg.');
     };
-    if (url) await attachStream(video, url, signal, fail);
+    if (url) await attachStream(video, url, signal, fail, inspectPage);
     else if (source) video.src = source;
   } catch (reason) {
     if (!signal.aborted) fail(url ? 'Could not open this stream. Check the link and try again.' : String(reason));
@@ -265,17 +267,22 @@ onBeforeUnmount(stop);
     <div v-else :class="{ 'watch-setup': !protectedPlaying }">
       <div v-if="!protectedPlaying" class="source-art">
         <h2>{{ source === 'DRM' ? 'Protected video' : source === 'Netflix' ? 'Netflix' : 'Stream a video' }}</h2>
-        <p v-if="urlMode">YouTube, Sixma, MP4, WebM or HLS (.m3u8)</p>
+        <p v-if="urlMode">YouTube, Sixma, Vjobaio, MP4, WebM or HLS (.m3u8)</p>
         <p v-else-if="source === 'Netflix'">Official site · Playback in a separate window</p>
         <p v-else>Widevine or PlayReady · DASH and HLS</p>
       </div>
       <form v-if="urlMode" class="stream-form" @submit.prevent="start">
         <label>Video URL
           <input v-model="address" type="url" autocomplete="off" spellcheck="false" required maxlength="8192"
-            placeholder="https://example.com/video.mp4" :aria-invalid="!!address && !link" @input="error = ''" />
+            placeholder="https://example.com/video.mp4" :aria-invalid="!!address && !link" @input="error = ''; findOnPage = false" />
         </label>
         <p v-if="address && !link" class="invalid" role="alert">Enter an HTTP or HTTPS link without a username or password.</p>
-        <p v-else>Paste a Sixma share link, public YouTube video or direct media link. YouTube requires yt-dlp and Deno. HLS streams must allow cross-origin access.</p>
+        <p v-else-if="isVjobaio(link)">Vjobaio · The player will find the video automatically.</p>
+        <template v-else-if="canInspectPage(link)">
+          <label class="page-search"><input type="checkbox" v-model="findOnPage" /> Find video on page</label>
+          <p>{{ findOnPage ? 'Open this page in a private webview to look for public HLS, MP4 or WebM video.' : 'Enable this for a website with an embedded player. Leave it off for direct media links.' }}</p>
+        </template>
+        <p v-else>Paste a video or share link. YouTube requires yt-dlp and Deno. HLS streams must allow cross-origin access.</p>
         <template v-if="!solo">
           <label>Room title (optional)
             <input v-model="streamTitle" maxlength="100" placeholder="Video stream" autocomplete="off" />
@@ -340,7 +347,9 @@ p, label { font-size: 14px; }
 .stream-form, .stream-form label, .party-player { display: grid; min-width: 0; gap: 12px; align-content: start; }
 .stream-form { gap: 18px; }
 .stream-form label { gap: 8px; font-weight: 600; }
-.stream-form input {
+.stream-form .page-search { display: flex; align-items: center; cursor: pointer; }
+.page-search input { accent-color: var(--brand); width: 17px; height: 17px; margin: 0; }
+.stream-form input:not([type=checkbox]) {
   min-width: 0; width: 100%; background: var(--surface); color: var(--text); border: 1px solid var(--control);
   border-radius: 8px; padding: 12px; font-weight: 400;
 }
@@ -362,7 +371,9 @@ dialog div { justify-content: end; margin-top: 24px; }
 @media (max-height: 720px) {
   .watch-heading { margin-bottom: 16px; }
   .watch-setup > .stream-form { gap: 12px; }
-  .stream-form input { padding: 10px; }
+  .stream-form .page-search { display: flex; align-items: center; cursor: pointer; }
+.page-search input { accent-color: var(--brand); width: 17px; height: 17px; margin: 0; }
+.stream-form input:not([type=checkbox]) { padding: 10px; }
 }
 @media (max-width: 960px) {
   .watch-setup { gap: 24px; padding-right: 0; grid-template-columns: minmax(0, .9fr) minmax(0, 1fr); }

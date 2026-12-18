@@ -19,6 +19,7 @@ pub fn run() {
         .manage(stream::Stream::default())
         .on_window_event(|window, event| {
             if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+                commands::video_page::close_all(window.app_handle());
                 if let Some(provider) = window
                     .app_handle()
                     .get_webview_window(commands::provider::PROVIDER_WINDOW)
@@ -39,6 +40,8 @@ pub fn run() {
             party::sync_room,
             party::party_qr,
             party::join_sync,
+            commands::video_page::find_page_video,
+            commands::video_page::cancel_page_video,
             stream::start_stream,
             stream::stop_stream,
             party::start_party,

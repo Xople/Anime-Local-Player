@@ -53,9 +53,18 @@ or an active room, Xish Play asks before disconnecting.
 
 ## Stream a video URL
 
-Choose **Video URL** on either watch page. Paste a Sixma share link, public YouTube video link or direct media link from a trusted source. For a party,
+Choose **Video URL** on either watch page. Paste a Vjobaio embed, Sixma share link, public YouTube video link or direct media link from a trusted source. For a party,
 choose a connection and optionally enter a room title before creating the invite.
 
+- Vjobaio `https://vjobaio.com/e/…` pages are detected automatically.
+  For other trusted HTTPS player pages, select **Find video on page**.
+  Xish Play opens a temporary private webview and looks for a public HLS playlist,
+  MP4 or WebM through JW Player, HTML video sources, page metadata and HLS requests.
+  The site can run scripts in that webview. Popups and downloads are blocked.
+  The webview closes after detection. The video must play without browser cookies
+  and allow cross-origin requests. Login, DRM, nested embeds and click-to-load
+  players may prevent detection. For pages with multiple videos, use a link
+  to the individual player.
 - Sixma supports public `https://sixma.cloud/d/…` links that serve MP4 video.
   The host resolves the temporary media link each time playback starts.
   If it expires, reopen the original share link. Guests receive the WebRTC feed.

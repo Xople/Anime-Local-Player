@@ -12,11 +12,44 @@ export function videoUrl(value: string): URL | null {
   }
 }
 
-export async function attachStream(video: HTMLVideoElement, url: URL, signal: AbortSignal, fail: (reason: string) => void) {
+export function isVjobaio(url: URL | null) {
+  return !!url && /^(www\.)?vjobaio\.com$/.test(url.hostname) && /^\/e\/[a-z0-9_-]+\/?$/i.test(url.pathname);
+}
+
+export function canInspectPage(url: URL | null) {
+  return !!url && url.protocol === 'https:' && !isVjobaio(url)
+    && !/(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com|sixma\.cloud)$/.test(url.hostname)
+    && !/\.(mp4|webm|m3u8|mov|m4v)$/i.test(url.pathname);
+}
+
+export async function attachStream(video: HTMLVideoElement, url: URL, signal: AbortSignal,
+  fail: (reason: string) => void, inspectPage = false) {
   const deadline = window.setTimeout(() => fail('The stream took too long to load. Check the link and try again.'), 35000);
   const clear = () => window.clearTimeout(deadline);
   signal.addEventListener('abort', clear, { once: true });
   video.addEventListener('loadeddata', clear, { once: true, signal });
+
+  if (inspectPage) {
+    const pageOrigin = url.origin;
+    const id = crypto.randomUUID();
+    const cancel = () => { void invoke('cancel_page_video', { id }).catch(() => {}); };
+    signal.addEventListener('abort', cancel, { once: true });
+    try {
+      const address = await invoke<string>('find_page_video', { url: url.href, id });
+      if (signal.aborted) return;
+      url = new URL(address);
+    } catch (error) {
+      if (!signal.aborted) fail(typeof error === 'string' ? error : 'Could not read the video page.');
+      return;
+    } finally {
+      signal.removeEventListener('abort', cancel);
+    }
+    if (url.origin !== pageOrigin && !/\.m3u8$/i.test(url.pathname)) {
+      // Only relay files on the site the user selected. Keep third-party media under browser CORS.
+      video.src = url.href;
+      return;
+    }
+  }
 
   if (!/\.m3u8$/i.test(url.pathname)) {
     // A loopback endpoint supplies the media element with byte ranges even
@@ -63,7 +96,8 @@ export async function attachStream(video: HTMLVideoElement, url: URL, signal: Ab
   const hls = new Hls({
     maxBufferLength: 30,
     xhrSetup(_xhr, address) {
-      if (!videoUrl(address)) throw new Error('Invalid playlist resource');
+      const resource = videoUrl(address);
+      if (!resource || (inspectPage && resource.protocol !== 'https:')) throw new Error('Invalid playlist resource');
     },
   });
   signal.addEventListener('abort', () => hls.destroy(), { once: true });
