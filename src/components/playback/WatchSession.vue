@@ -265,7 +265,7 @@ onBeforeUnmount(stop);
     <div v-else :class="{ 'watch-setup': !protectedPlaying }">
       <div v-if="!protectedPlaying" class="source-art">
         <h2>{{ source === 'DRM' ? 'Protected video' : source === 'Netflix' ? 'Netflix' : 'Stream a video' }}</h2>
-        <p v-if="urlMode">MP4, WebM or HLS (.m3u8)</p>
+        <p v-if="urlMode">YouTube, Sixma, MP4, WebM or HLS (.m3u8)</p>
         <p v-else-if="source === 'Netflix'">Official site · Playback in a separate window</p>
         <p v-else>Widevine or PlayReady · DASH and HLS</p>
       </div>
@@ -275,7 +275,7 @@ onBeforeUnmount(stop);
             placeholder="https://example.com/video.mp4" :aria-invalid="!!address && !link" @input="error = ''" />
         </label>
         <p v-if="address && !link" class="invalid" role="alert">Enter an HTTP or HTTPS link without a username or password.</p>
-        <p v-else>Paste a direct link. HLS streams must allow cross-origin access.</p>
+        <p v-else>Paste a Sixma share link, public YouTube video or direct media link. YouTube requires yt-dlp and Deno. HLS streams must allow cross-origin access.</p>
         <template v-if="!solo">
           <label>Room title (optional)
             <input v-model="streamTitle" maxlength="100" placeholder="Video stream" autocomplete="off" />

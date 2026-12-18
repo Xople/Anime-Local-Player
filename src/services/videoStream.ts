@@ -21,10 +21,32 @@ export async function attachStream(video: HTMLVideoElement, url: URL, signal: Ab
   if (!/\.m3u8$/i.test(url.pathname)) {
     // A loopback endpoint supplies the media element with byte ranges even
     // when the source doesn't allow browser cross-origin video capture.
-    const source = await invoke<string>('start_stream', { url: url.href });
+    let source: string;
+    try {
+      source = await invoke<string>('start_stream', { url: url.href });
+    } catch (reason) {
+      if (!signal.aborted) fail(typeof reason === 'string' ? reason : 'Could not start the video stream.');
+      return;
+    }
     const release = () => { void invoke('stop_stream').catch(() => {}); };
     if (signal.aborted) return release();
     signal.addEventListener('abort', release, { once: true });
+    if (source.endsWith('/video.mpd')) {
+      const { default: shaka } = await import('shaka-player');
+      if (signal.aborted) return;
+      shaka.polyfill.installAll();
+      const player = new shaka.Player();
+      signal.addEventListener('abort', () => { void player.destroy().catch(() => {}); }, { once: true });
+      const report = () => {
+        if (!signal.aborted) fail('YouTube playback failed. Try reopening the video or updating yt-dlp.');
+      };
+      player.addEventListener('error', report);
+      try {
+        await player.attach(video);
+        if (!signal.aborted) await player.load(source);
+      } catch { report(); }
+      return;
+    }
     video.src = source;
     return;
   }

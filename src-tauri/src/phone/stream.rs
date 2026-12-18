@@ -1,4 +1,6 @@
 //! Each desktop session can read one fixed media URL. No guest-facing routes.
+mod sixma;
+mod youtube;
 use super::{guest, serve};
 use axum::{
     body::Body,
@@ -27,6 +29,8 @@ pub struct Stream(Mutex<Option<(oneshot::Sender<()>, JoinHandle<()>)>>);
 struct Source {
     url: Url,
     client: Client,
+    audio: bool,
+    player_origin: Option<&'static str>,
 }
 
 fn parse_url(raw: &str) -> Result<Url, &'static str> {
@@ -62,7 +66,12 @@ impl Source {
             }))
             .build()
             .map_err(|_| "Could not initialize the stream.")?;
-        Ok(Self { url, client })
+        Ok(Self {
+            url,
+            client,
+            audio: false,
+            player_origin: None,
+        })
     }
 }
 
@@ -72,6 +81,9 @@ async fn video(State(source): State<Source>, request: Request) -> Result<Respons
         .client
         .request(request.method().clone(), source.url)
         .header(header::ACCEPT_ENCODING, "identity");
+    if let Some(origin) = source.player_origin {
+        upstream = upstream.header(header::REFERER, origin);
+    }
     if let Some(range) = request.headers().get(header::RANGE) {
         if !range.as_bytes().starts_with(b"bytes=") || range.as_bytes().contains(&b',') {
             return Err(StatusCode::RANGE_NOT_SATISFIABLE);
@@ -100,6 +112,7 @@ async fn video(State(source): State<Source>, request: Request) -> Result<Respons
         .trim()
         .to_ascii_lowercase();
     let mime = match mime.as_str() {
+        "audio/mp4" | "application/octet-stream" if source.audio => "audio/mp4",
         "video/mp4" | "video/webm" | "video/ogg" | "video/quicktime" => mime.as_str(),
         "video/x-m4v" => "video/mp4",
         "application/octet-stream" | "binary/octet-stream" => {
@@ -134,11 +147,14 @@ fn routes(source: Source, path: &str, origin: HeaderValue) -> Router {
         .route(path, get(video))
         .with_state(source)
         .layer(middleware::from_fn(guest::headers))
-        .layer(
-            CorsLayer::new()
-                .allow_origin(origin)
-                .allow_headers([header::RANGE]),
-        )
+        .layer(cors(origin))
+}
+
+fn cors(origin: HeaderValue) -> CorsLayer {
+    CorsLayer::new()
+        .allow_origin(origin)
+        .allow_headers([header::RANGE])
+        .expose_headers([header::CONTENT_RANGE, header::ACCEPT_RANGES])
 }
 
 #[tauri::command]
@@ -147,7 +163,8 @@ pub async fn start_stream(
     state: tauri::State<'_, Stream>,
     url: String,
 ) -> Result<String, String> {
-    let source = Source::new(&url)?;
+    let parsed = parse_url(&url)?;
+    let youtube_id = youtube::video_id(&parsed)?;
     let origin = app
         .get_webview_window("main")
         .ok_or("Window closed.")?
@@ -160,11 +177,19 @@ pub async fn start_stream(
         .map_err(|_| "Cannot open the local player.")?;
     let addr = listener.local_addr().map_err(|e| e.to_string())?;
     let path = format!("/{}/stream", Uuid::new_v4().simple());
-    let router = routes(
-        source,
-        &path,
-        HeaderValue::from_str(&origin).map_err(|e| e.to_string())?,
-    );
+    let origin = HeaderValue::from_str(&origin).map_err(|e| e.to_string())?;
+    let (router, path) = if let Some(id) = youtube_id {
+        (
+            youtube::playback(&id, &path, origin).await?,
+            format!("{path}/video.mpd"),
+        )
+    } else if matches!(parsed.host_str(), Some("sixma.cloud" | "www.sixma.cloud"))
+        && parsed.path().starts_with("/d/")
+    {
+        (routes(sixma::resolve(&parsed).await?, &path, origin), path)
+    } else {
+        (routes(Source::new(&url)?, &path, origin), path)
+    };
     let (stop, rx) = oneshot::channel();
     let mut active = state.0.lock().await;
     if active.is_some() {
