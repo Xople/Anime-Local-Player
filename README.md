@@ -65,7 +65,7 @@ choose a connection and optionally enter a room title before creating the invite
   and allow cross-origin requests. Login, DRM, nested embeds and click-to-load
   players may prevent detection. For pages with multiple videos, use a link
   to the individual player.
-- Sixma supports public `https://sixma.cloud/d/…` links that serve MP4 video.
+- Sixma supports public `https://sixma.cloud/d/…` and `https://sixma.cloud/e/…` links that serve MP4 video.
   The host resolves the temporary media link each time playback starts.
   If it expires, reopen the original share link. Guests receive the WebRTC feed.
 - YouTube playback requires a current `yt-dlp` and Deno on the desktop host's PATH.

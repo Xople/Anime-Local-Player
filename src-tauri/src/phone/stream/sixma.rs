@@ -5,14 +5,19 @@ use std::time::Duration;
 
 const SITE: &str = "https://sixma.cloud/";
 const UNAVAILABLE: &str = "Sixma could not load this video. Check the share link and try again.";
-const INVALID: &str = "Paste a Sixma share link like https://sixma.cloud/d/…";
+const INVALID: &str = "Paste a Sixma /d/ or /e/ video link.";
+
+pub(super) fn is_share(url: &Url) -> bool {
+    matches!(url.host_str(), Some("sixma.cloud" | "www.sixma.cloud"))
+        && (url.path().starts_with("/d/") || url.path().starts_with("/e/"))
+}
 
 fn share(url: &Url) -> Result<Url, &'static str> {
-    let id = url
-        .path()
-        .trim_end_matches('/')
-        .strip_prefix("/d/")
-        .ok_or(INVALID)?;
+    if !is_share(url) {
+        return Err(INVALID);
+    }
+    let path = url.path().trim_matches('/');
+    let (_, id) = path.split_once('/').ok_or(INVALID)?;
     if url.port().is_some()
         || id.is_empty()
         || id.len() > 80
@@ -22,7 +27,7 @@ fn share(url: &Url) -> Result<Url, &'static str> {
     {
         return Err(INVALID);
     }
-    Url::parse(&format!("{SITE}d/{id}")).map_err(|_| INVALID)
+    Url::parse(&format!("{SITE}{path}")).map_err(|_| INVALID)
 }
 
 // Read only the two same-site player documents. No remote JavaScript runs in the app.
@@ -134,6 +139,24 @@ mod tests {
                 .path(),
             "/s/example"
         );
+    }
+
+    #[test]
+    fn recognizes_sixma_embed_links_and_preserves_the_player_path() {
+        let url = parse_url("https://sixma.cloud/e/example12345/?ref=extra#player").unwrap();
+        assert!(is_share(&url));
+        assert_eq!(
+            share(&url).unwrap().as_str(),
+            "https://sixma.cloud/e/example12345"
+        );
+        for raw in [
+            "https://sixma.cloud/e/",
+            "https://sixma.cloud/e/id/other",
+            "https://sixma.cloud/e/invalid%2Fid",
+            "https://sixma.cloud.example.org/e/example12345",
+        ] {
+            assert!(share(&parse_url(raw).unwrap()).is_err());
+        }
     }
 
     #[test]

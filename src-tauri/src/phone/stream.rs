@@ -183,9 +183,7 @@ pub async fn start_stream(
             youtube::playback(&id, &path, origin).await?,
             format!("{path}/video.mpd"),
         )
-    } else if matches!(parsed.host_str(), Some("sixma.cloud" | "www.sixma.cloud"))
-        && parsed.path().starts_with("/d/")
-    {
+    } else if sixma::is_share(&parsed) {
         (routes(sixma::resolve(&parsed).await?, &path, origin), path)
     } else {
         (routes(Source::new(&url)?, &path, origin), path)
