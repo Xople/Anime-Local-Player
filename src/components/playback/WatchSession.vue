@@ -224,7 +224,7 @@ onBeforeUnmount(stop);
       <p v-if="status" role="status">{{ status }}</p>
       <div v-show="ready" class="party-content" :class="{ solo }">
         <div class="party-player">
-          <video ref="player" crossorigin="anonymous" preload="auto" controls playsinline
+          <video ref="player" muted crossorigin="anonymous" preload="auto" controls playsinline
             @timeupdate="checkpoint(false)" @pause="checkpoint(true)" @ended="checkpoint(true)">
             <track v-if="active && invite" kind="subtitles" label="Subtitle" srclang="und" default
               :src="invite.local + '/subtitles/' + active.id" />

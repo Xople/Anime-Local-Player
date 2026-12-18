@@ -110,7 +110,7 @@ onBeforeUnmount(() => {
 <template>
   <section v-if="playing" class="protected-player">
     <div class="screen">
-      <video ref="element" controls playsinline crossorigin="anonymous" disablepictureinpicture
+      <video ref="element" muted controls playsinline crossorigin="anonymous" disablepictureinpicture
         controlslist="nodownload noremoteplayback" @playing="status = ''"></video>
       <p v-if="status" role="status">{{ status }}</p>
       <footer>

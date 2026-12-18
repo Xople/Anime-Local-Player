@@ -75,6 +75,8 @@ pub async fn find_page_video(app: AppHandle, url: String, id: String) -> Result<
         .focused(false)
         .skip_taskbar(true)
         .data_directory(profile.path().to_owned())
+        // A page may autoplay before its media URL is detected.
+        .additional_browser_args("--mute-audio")
         .devtools(false)
         .on_navigation(move |next| next.origin() == origin)
         .on_new_window(|_, _| NewWindowResponse::Deny)
