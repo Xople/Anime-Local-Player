@@ -222,7 +222,38 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
+let voice;
+async function setupVoice(connection) {
+  const panel = el('voice');
+  if (!panel) return;
+  const { PartyVoice } = await import('./voice.js');
+  if (peer !== connection) return;
+  const mic = el('mic'), listen = el('listen');
+  voice = new PartyVoice(send, state => {
+    if (peer !== connection) return;
+    panel.hidden = !state.total;
+    mic.disabled = state.pending;
+    mic.setAttribute('aria-pressed', String(state.live));
+    mic.textContent = state.pending ? 'Menunggu izin…' : state.live ? 'Matikan mikrofon' : 'Nyalakan mikrofon';
+    listen.hidden = !state.blocked;
+    const errors = {
+      https: 'Gunakan tautan HTTPS untuk mikrofon.',
+      permission: 'Izinkan akses mikrofon di browser, lalu coba lagi.',
+      device: 'Periksa mikrofon, lalu coba lagi.',
+    };
+    el('voiceStatus').textContent = errors[state.error] || (state.failed
+      ? 'Koneksi suara gagal. Masuk ulang untuk mencoba lagi.'
+      : (state.live ? 'Mikrofon aktif' : 'Mikrofon mati') + ' · ' + state.connected + '/' + state.total);
+  }, location.protocol === 'https:');
+  mic.onclick = () => voice?.toggle();
+  listen.onclick = () => voice?.resume();
+  send({ type: 'voice', action: 'ready' });
+}
+
 function leave(message) {
+  voice?.close();
+  voice = undefined;
+  if (el('voice')) el('voice').hidden = true;
   clearTimeout(timer);
   stopMediaTimers();
   const old = peer;
@@ -516,6 +547,9 @@ el('join').onsubmit = async event => {
       el('leave').hidden = false;
       el('social').hidden = !ticket;
       if (ticket) {
+        void setupVoice(connection).catch(() => {
+          if (peer === connection) el('status').textContent = 'Obrolan suara tidak tersedia.';
+        });
         try {
           sessionStorage.setItem(sessionKey, JSON.stringify(saved || {}));
           send({ type: 'remember' });
@@ -527,6 +561,7 @@ el('join').onsubmit = async event => {
       if (peer !== connection || typeof e.data !== 'string' || e.data.length > 65536) return;
       try {
         const packet = JSON.parse(e.data);
+        if (packet?.type === 'voice') return void voice?.receive(packet);
         if (ticket && packet?.type === 'session') {
           sessionStorage.setItem(sessionKey, JSON.stringify({ key: packet.key, name: packet.name }));
         } else if (windowRoom && packet?.type === 'window') {

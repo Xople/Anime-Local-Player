@@ -156,3 +156,36 @@ test('offline seat can resume in a full room until removed or explicitly left', 
   assert.equal(await room.admit(saved.key, 'Replay'), undefined);
   room.close();
 });
+
+for (const netflix of [false, true]) {
+  test((netflix ? 'Netflix' : 'Local') + ' voice signals stay between approved participants', async () => {
+    const room = open(netflix, netflix);
+    async function join() {
+      const member = await accept(room, false);
+      const inbox = [];
+      const channel = {
+        readyState: 'open', bufferedAmount: 0,
+        send: data => inbox.push(JSON.parse(data)),
+      };
+      room.attach(member, channel, () => room.disconnect(member.id));
+      const send = packet => channel.onmessage({ data: JSON.stringify({ type: 'voice', ...packet }) });
+      send({ action: 'ready' });
+      return { id: member.id, send, inbox };
+    }
+    const first = await join(), next = await join();
+    assert.deepEqual(next.inbox.filter(p => p.type === 'voice').map(p => p.from), ['host', first.id]);
+    const sdp = 'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n';
+    const offer = { action: 'offer', to: first.id, from: 'host', sdp };
+    next.send(offer);
+    assert.deepEqual(first.inbox.at(-1), { type: 'voice', from: next.id, action: 'offer', sdp });
+    const count = first.inbox.length;
+    next.send({ ...offer, action: 'drop' });
+    next.send({ ...offer, sdp: sdp + 'm=video 9 UDP/TLS/RTP/SAVPF 96\r\n' });
+    assert.equal(first.inbox.length, count);
+    room.remove(next.id);
+    next.send(offer);
+    assert.deepEqual(first.inbox.at(-1), { type: 'voice', from: next.id, action: 'drop' });
+    assert.equal(room.state.lines.length, 0);
+    room.close();
+  });
+}

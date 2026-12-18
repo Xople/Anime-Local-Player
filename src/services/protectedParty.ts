@@ -127,7 +127,11 @@ export async function followParty(opts: Options, room: string, ticket: string, n
     channel.close();
     peer.close();
   }, { once: true });
-  channel.onopen = () => { if (!signal.aborted) opts.session.state.online = true; };
+  channel.onopen = () => {
+    if (signal.aborted) return;
+    opts.session.state.online = true;
+    channel.send(JSON.stringify({ type: 'voice', action: 'ready' }));
+  };
   channel.onclose = () => { if (!signal.aborted) failure('Party ended or connection lost.'); };
   channel.onmessage = async ({ data }) => {
     if (signal.aborted || opts.session.receive(data) || busy || typeof data !== 'string' || data.length > 512) return;

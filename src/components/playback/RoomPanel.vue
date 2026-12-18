@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { invoke } from '@tauri-apps/api/core';
-import { PhArrowClockwise, PhCopy, PhPaperPlaneTilt, PhQrCode, PhX } from '@phosphor-icons/vue';
+import { PhMicrophone, PhMicrophoneSlash, PhArrowClockwise, PhCopy, PhPaperPlaneTilt, PhQrCode, PhX } from '@phosphor-icons/vue';
 import { reactions, type PartyRoom } from '@/services/partyRoom';
 
 const { room } = defineProps<{ room: PartyRoom }>();
@@ -114,7 +114,21 @@ onBeforeUnmount(() => {
     </template>
 
     <div v-if="connected || !room.host && state.online || state.lines.length" class="conversation">
-      <strong>Chat</strong>
+      <div class="row">
+        <strong>Chat</strong>
+        <button v-if="state.voice.total" class="mic" type="button" :aria-pressed="state.voice.live"
+          :disabled="state.voice.pending" @click="room.voice.toggle()">
+          <PhMicrophone v-if="state.voice.live" :size="18" weight="fill" />
+          <PhMicrophoneSlash v-else :size="18" />
+          {{ state.voice.pending ? 'Connecting…' : state.voice.live ? 'Mute mic' : 'Unmute mic' }}
+        </button>
+      </div>
+      <button v-if="state.voice.blocked" class="button secondary" @click="room.voice.resume()">Hear voice chat</button>
+      <small v-if="state.voice.total" role="status">
+        {{ state.voice.live ? 'Mic on' : 'Mic off' }} · Voice {{ state.voice.connected }}/{{ state.voice.total }}
+        <template v-if="state.voice.error"> · Check microphone access and try again.</template>
+        <template v-else-if="state.voice.failed"> · Voice connection failed. Rejoin to retry.</template>
+      </small>
       <div class="log" ref="log" role="log" aria-live="polite">
         <small v-if="!state.lines.length">No messages yet</small>
         <p v-for="(line, i) in state.lines" :key="i">
@@ -151,6 +165,10 @@ input:not([type=checkbox], [type=range]) { flex: 1; padding: 10px; border-radius
 .request { background: var(--surface-raised); border-radius: 12px; padding: 14px; border: 1px solid var(--control-hover); }
 .request button { flex: 1; }
 .guest bdi { flex: 1; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.mic { display: flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 12px; border-radius: 9px;
+  color: inherit; background: var(--rule); font-size: 13px; }
+.mic:hover { outline: 1px solid var(--muted); }
+.mic[aria-pressed=true] { background: #16533e; color: #dcffed; }
 .conversation { border-top: 1px solid var(--rule); padding-top: 12px; }
 .log { max-height: 150px; overflow-y: auto; }
 p { overflow-wrap: anywhere; margin-bottom: 4px; }

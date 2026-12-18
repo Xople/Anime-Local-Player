@@ -72,6 +72,15 @@ pub fn assets<S: Clone + Send + Sync + 'static>() -> Router<S> {
             }),
         )
         .route(
+            "/voice.js",
+            get(async || {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                    include_str!("../public/voice.js"),
+                )
+            }),
+        )
+        .route(
             "/party.js",
             get(async || {
                 (

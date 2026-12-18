@@ -92,6 +92,10 @@ h2 { font-size: 18px; font-weight: 600; line-height: 1.3; letter-spacing: -.02em
 }
 #permission { display: block; margin-top: 8px; }
 #social { border-top: 1px solid var(--line); padding-top: 6px; }
+#voice { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 6px 0; }
+#voice button { padding: 0 12px; border-radius: 9px; background: var(--line); font-size: 14px; }
+#mic[aria-pressed=true] { background: #16533e; color: #dcffed; }
+#voiceStatus { color: var(--muted); font-size: 13px; }
 #chat { width: 100%; font-size: 16px; gap: 9px; }
 #chat svg:last-child { margin-left: auto; color: var(--muted); }
 #chat[aria-expanded=true] svg:last-child { transform: rotate(180deg); }

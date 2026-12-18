@@ -1,3 +1,4 @@
+import { PartyVoice } from '../../server/public/voice.js';
 import { reactive } from 'vue';
 
 export const reactions = ['❤️', '😂', '😮', '👏', '😭', '🔥'];
@@ -17,10 +18,10 @@ function clean(value: unknown, limit: number) {
 }
 
 function decode(data: unknown) {
-  if (typeof data !== 'string' || data.length > 2048) return;
+  if (typeof data !== 'string' || data.length > 16384) return;
   try {
     const packet = JSON.parse(data);
-    if (packet && typeof packet === 'object') return packet;
+    if (packet && typeof packet === 'object' && (data.length <= 2048 || packet.type === 'voice')) return packet;
   } catch { /* Ignore malformed packets. */ }
 }
 
@@ -33,10 +34,42 @@ function transmit(channel: RTCDataChannel, data: string) {
 // One instance per session. Tickets, permissions and chat are never persisted.
 export class PartyRoom {
   readonly state = reactive({
+    voice: { live: false, pending: false, blocked: false, error: '', connected: 0, total: 0, failed: false },
     online: false, link: '', code: '', canControl: false,
     request: null as { name: string; until: number } | null,
     guests: [] as Member[], lines: [] as Line[], clock: null as Clock | null,
   });
+  private speakers = new Set<string>();
+  readonly voice = new PartyVoice(packet => {
+    const channel = this.host ? this.peers.get(packet.to)?.channel : this.upstream;
+    if (channel) transmit(channel, JSON.stringify({ ...packet, from: 'host' }));
+  }, state => Object.assign(this.state.voice, state));
+
+  private signal(id: string, packet: any) {
+    const channel = this.peers.get(id)?.channel;
+    if (!channel) return;
+    const { action, to, sdp } = packet;
+    if (action === 'ready' && !this.speakers.has(id)) {
+      for (const from of ['host', ...this.speakers]) {
+        transmit(channel, JSON.stringify({ type: 'voice', from, action: 'start' }));
+      }
+      this.speakers.add(id);
+      return;
+    }
+    if (!this.speakers.has(id) || id === to || !['offer', 'answer'].includes(action)) return;
+    if (typeof sdp !== 'string' || !/^m=audio /m.test(sdp) || sdp.match(/^m=/gm)?.length !== 1) return;
+    // Only the host assigns sender identities and announces departures.
+    const message = { type: 'voice', from: id, action, sdp };
+    if (to === 'host') void this.voice.receive(message);
+    else if (this.speakers.has(to)) transmit(this.peers.get(to)!.channel, JSON.stringify(message));
+  }
+
+  private dropVoice(id: string) {
+    if (!this.speakers.delete(id)) return;
+    this.voice.drop(id);
+    this.send(JSON.stringify({ type: 'voice', from: id, action: 'drop' }));
+  }
+
   private ticket = '';
   private base = '';
   private pending?: (accept: boolean, control: boolean) => void;
@@ -113,6 +146,7 @@ export class PartyRoom {
 
   forget(id: string) {
     this.peers.delete(id);
+    this.dropVoice(id);
     for (const [key, member] of this.rejoin) {
       if (member.id === id) this.rejoin.delete(key);
     }
@@ -122,6 +156,7 @@ export class PartyRoom {
 
   disconnect(id: string) {
     this.peers.delete(id);
+    this.dropVoice(id);
     for (const member of this.rejoin.values()) {
       if (member.id !== id) continue;
       member.connected = false;
@@ -156,7 +191,8 @@ export class PartyRoom {
       if (now - windowStart >= 2000) { windowStart = now; messages = 0; }
       if (++messages > 16) return;
       const packet = decode(data);
-      if (packet?.type === 'remember') {
+      if (packet?.type === 'voice') this.signal(member.id, packet);
+      else if (packet?.type === 'remember') {
         for (const [key, current] of this.rejoin) {
           if (current.id === member.id) this.rejoin.delete(key);
         }
@@ -204,7 +240,8 @@ export class PartyRoom {
   // Timeline samples are handled separately by the licensed player.
   receive(data: unknown) {
     const packet = decode(data);
-    if (packet?.type === 'permission') this.state.canControl = packet.control === true;
+    if (packet?.type === 'voice') void this.voice.receive(packet);
+    else if (packet?.type === 'permission') this.state.canControl = packet.control === true;
     else if (packet?.type === 'chat') {
       const name = clean(packet.name, 24), text = clean(packet.text, 300);
       if (text) this.add({ name, text, reaction: packet.reaction === true, host: packet.host === true });
@@ -221,6 +258,8 @@ export class PartyRoom {
     this.closed = true;
     this.decide(false);
     this.ticket = this.state.link = this.state.code = '';
+    this.voice.close();
+    this.speakers.clear();
     this.peers.clear();
     this.rejoin.clear();
     this.upstream = undefined;
