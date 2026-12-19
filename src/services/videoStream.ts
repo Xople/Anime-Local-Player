@@ -16,9 +16,13 @@ export function isVjobaio(url: URL | null) {
   return !!url && /^(www\.)?vjobaio\.com$/.test(url.hostname) && /^\/e\/[a-z0-9_-]+\/?$/i.test(url.pathname);
 }
 
+export function needsBrowserPlayback(url: URL | null) {
+  return url?.protocol === 'https:' && url.host === 'cdn.acezimg.com' && /\.mp4$/i.test(url.pathname);
+}
+
 export function canInspectPage(url: URL | null) {
   return !!url && url.protocol === 'https:' && !isVjobaio(url)
-    && !/(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com|sixma\.cloud)$/.test(url.hostname)
+    && !/(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com|sixma\.cloud|serverhoss\.com)$/.test(url.hostname)
     && !/\.(mp4|webm|m3u8|mov|m4v)$/i.test(url.pathname);
 }
 

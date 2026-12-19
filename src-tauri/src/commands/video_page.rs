@@ -37,19 +37,34 @@ fn media_url(raw: &str) -> Option<Url> {
         .then_some(url)
 }
 
-async fn inspect(window: &WebviewWindow) -> Result<Url, &'static str> {
+async fn inspect(window: &WebviewWindow, offer: Option<&str>) -> Result<String, &'static str> {
+    let script = if let Some(sdp) = offer {
+        format!(
+            "{}({})",
+            include_str!("browser_playback.js"),
+            serde_json::to_string(sdp).map_err(|_| NO_MEDIA)?
+        )
+    } else {
+        include_str!("video_page.js").to_owned()
+    };
     loop {
         sleep(Duration::from_millis(350)).await;
         let (tx, mut rx) = tokio::sync::mpsc::channel(1);
         window
-            .eval_with_callback(include_str!("video_page.js"), move |value| {
+            .eval_with_callback(script.clone(), move |value| {
                 let _ = tx.try_send(value);
             })
             .map_err(|_| NO_MEDIA)?;
         let raw = rx.recv().await.ok_or(NO_MEDIA)?;
         if let Ok(address) = serde_json::from_str::<String>(&raw) {
+            if offer.is_some() {
+                if address.len() <= 65536 && address.starts_with("v=0") {
+                    return Ok(address);
+                }
+                return Err(NO_MEDIA);
+            }
             if let Some(url) = media_url(&address) {
-                return Ok(url);
+                return Ok(url.to_string());
             }
         }
     }
@@ -61,8 +76,22 @@ fn label(id: &str) -> Result<String, &'static str> {
 }
 
 #[tauri::command]
-pub async fn find_page_video(app: AppHandle, url: String, id: String) -> Result<String, String> {
+pub async fn find_page_video(
+    app: AppHandle,
+    url: String,
+    id: String,
+    offer: Option<String>,
+) -> Result<String, String> {
     let page = public_url(&url).ok_or("Use a public HTTPS video page.")?;
+    if let Some(sdp) = &offer {
+        if page.host_str() != Some("cdn.acezimg.com")
+            || !page.path().to_ascii_lowercase().ends_with(".mp4")
+            || sdp.len() > 65536
+            || !sdp.starts_with("v=0")
+        {
+            return Err("Invalid browser playback request.".into());
+        }
+    }
     let origin = page.origin();
     // WebView2 can terminate the shared browser process when an InPrivate
     // controller uses the main profile. Give each page its own temporary profile.
@@ -83,14 +112,27 @@ pub async fn find_page_video(app: AppHandle, url: String, id: String) -> Result<
         .on_download(|_, _| false)
         .build()
         .map_err(|_| "Could not open the video page. Check WebView2.")?;
-    let result = timeout(Duration::from_secs(16), inspect(&window)).await;
-    let _ = window.destroy();
-    // Windows releases the profile files asynchronously after the last controller closes.
+    let (closed, wait_closed) = tokio::sync::oneshot::channel();
+    let closed = std::sync::Mutex::new(Some(closed));
+    window.on_window_event(move |event| {
+        if matches!(event, tauri::WindowEvent::Destroyed) {
+            if let Some(tx) = closed.lock().unwrap().take() {
+                let _ = tx.send(());
+            }
+        }
+    });
     tauri::async_runtime::spawn(async move {
+        let _ = wait_closed.await;
         sleep(Duration::from_secs(4)).await;
         drop(profile);
     });
-    Ok(result.map_err(|_| NO_MEDIA)??.to_string())
+    let result = timeout(Duration::from_secs(20), inspect(&window, offer.as_deref()))
+        .await
+        .unwrap_or(Err(NO_MEDIA));
+    if offer.is_none() || result.is_err() {
+        let _ = window.destroy();
+    }
+    result.map_err(String::from)
 }
 
 #[tauri::command]

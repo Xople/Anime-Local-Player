@@ -53,7 +53,7 @@ or an active room, Xish Play asks before disconnecting.
 
 ## Stream a video URL
 
-Choose **Video URL** on either watch page. Paste a Vjobaio embed, Sixma share link, public YouTube video link or direct media link from a trusted source. For a party,
+Choose **Video URL** on either watch page. Paste a Vjobaio embed, Sixma or Serverhoss share link, public YouTube video link or direct media link from a trusted source. For a party,
 choose a connection and optionally enter a room title before creating the invite.
 
 - Vjobaio `https://vjobaio.com/e/…` pages are detected automatically.
@@ -65,7 +65,7 @@ choose a connection and optionally enter a room title before creating the invite
   and allow cross-origin requests. Login, DRM, nested embeds and click-to-load
   players may prevent detection. For pages with multiple videos, use a link
   to the individual player.
-- Sixma supports public `https://sixma.cloud/d/…` and `https://sixma.cloud/e/…` links that serve MP4 video.
+- Sixma and Serverhoss support public `/d/...` and `/e/...` links that serve MP4 video.
   The host resolves the temporary media link each time playback starts.
   If it expires, reopen the original share link. Guests receive the WebRTC feed.
 - YouTube playback requires a current `yt-dlp` and Deno on the desktop host's PATH.
@@ -74,6 +74,10 @@ choose a connection and optionally enter a room title before creating the invite
   loopback DASH endpoint. Guests only receive the WebRTC feed. Playlist selection,
   live broadcasts, and videos requiring sign-in are unsupported. No browser cookies
   or yt-dlp configuration are loaded.
+- HTTPS MP4 links on `cdn.acezimg.com` play inside a temporary WebView2 session.
+  The built-in player receives audio and video over a local WebRTC connection.
+  Use the timeline below the video to seek. Closing playback closes the session.
+  Interactive sign-in and verification prompts are not supported.
 - Use direct HTTP(S) MP4 or WebM files with codecs supported by WebView2.
   Seeking depends on the source server accepting byte ranges. A temporary
   loopback endpoint reads just the selected file and follows same-origin

@@ -3,7 +3,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router';
 import { invoke } from '@tauri-apps/api/core';
 import { PhFilmStrip, PhLinkSimple, PhLockKey, PhMonitorPlay, PhPlay, PhUsersThree } from '@phosphor-icons/vue';
-import { attachStream, canInspectPage, isVjobaio, videoUrl } from '@/services/videoStream';
+import { browserPlayback, type BrowserClock } from '@/services/browserPlayback';
+import { needsBrowserPlayback, attachStream, canInspectPage, isVjobaio, videoUrl } from '@/services/videoStream';
 import ProtectedPlayer from './ProtectedPlayer.vue';
 import PartyConnection from './PartyConnection.vue';
 import RoomPanel from './RoomPanel.vue';
@@ -49,6 +50,11 @@ const compatible = ref(false);
 const status = ref('');
 const error = ref('');
 const ready = ref(false);
+const browserClock = ref<BrowserClock>();
+let browser: Awaited<ReturnType<typeof browserPlayback>>;
+function timestamp(seconds: number) {
+  return Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0');
+}
 let controller: AbortController | undefined;
 let disconnect: (() => void) | undefined;
 let lastSave = 0;
@@ -81,6 +87,8 @@ function stop() {
   if (!controller) return;
   checkpoint(true);
   controller.abort();
+  browser = undefined;
+  browserClock.value = undefined;
   controller = undefined;
   disconnect?.();
   disconnect = undefined;
@@ -151,7 +159,8 @@ async function start() {
       try {
         if (room) {
           session.value = new PartyRoom(true, false);
-          disconnect = hostParty(room, video, playingTitle.value, session.value, fail);
+          if (browser) browser.host(room, session.value, playingTitle.value);
+          else disconnect = hostParty(room, video, playingTitle.value, session.value, fail);
         }
         if (item && item.lastPosition > 0 && !item.isFinished && item.lastPosition < video.duration) {
           video.currentTime = item.lastPosition;
@@ -172,7 +181,11 @@ async function start() {
       if (!signal.aborted) fail(url ? 'Cannot play this link. Check the direct video URL, access, and codec.' :
         'Playback failed. Try compatibility mode with FFmpeg.');
     };
-    if (url) await attachStream(video, url, signal, fail, inspectPage);
+    if (url && needsBrowserPlayback(url)) {
+      status.value = 'Opening video in WebView2�';
+      const playbackSession = await browserPlayback(video, url, signal, fail, sample => { browserClock.value = sample; });
+      if (!signal.aborted) browser = playbackSession;
+    } else if (url) await attachStream(video, url, signal, fail, inspectPage);
     else if (source) video.src = source;
   } catch (reason) {
     if (!signal.aborted) fail(url ? 'Could not open this stream. Check the link and try again.' : String(reason));
@@ -229,6 +242,12 @@ onBeforeUnmount(stop);
             <track v-if="active && invite" kind="subtitles" label="Subtitle" srclang="und" default
               :src="invite.local + '/subtitles/' + active.id" />
           </video>
+          <div v-if="browserClock" class="browser-seek">
+            <span>{{ timestamp(browserClock.time) }}</span>
+            <input type="range" min="0" step="1" :max="browserClock.duration" :value="browserClock.time"
+              aria-label="Seek video" @change="browser?.seek(($event.target as HTMLInputElement).valueAsNumber)" />
+            <span>{{ timestamp(browserClock.duration) }}</span>
+          </div>
           <strong>{{ playingTitle }}</strong>
           <p v-if="session && !session.state.guests.length">Share a single-use link, then approve the guest here.</p>
         </div>
@@ -267,7 +286,7 @@ onBeforeUnmount(stop);
     <div v-else :class="{ 'watch-setup': !protectedPlaying }">
       <div v-if="!protectedPlaying" class="source-art">
         <h2>{{ source === 'DRM' ? 'Protected video' : source === 'Netflix' ? 'Netflix' : 'Stream a video' }}</h2>
-        <p v-if="urlMode">YouTube, Sixma, Vjobaio, MP4, WebM or HLS (.m3u8)</p>
+        <p v-if="urlMode">YouTube, Sixma, Serverhoss, Vjobaio, MP4, WebM or HLS (.m3u8)</p>
         <p v-else-if="source === 'Netflix'">Official site · Playback in a separate window</p>
         <p v-else>Widevine or PlayReady · DASH and HLS</p>
       </div>
@@ -359,6 +378,8 @@ p, label { font-size: 14px; }
 .compat input { margin: 0; width: 16px; height: 16px; accent-color: var(--brand); }
 .party-content { display: grid; grid-template-columns: minmax(0, 1fr) clamp(285px, 27vw, 365px); gap: 32px; }
 .party-content.solo { grid-template-columns: minmax(0, 1fr); }
+.browser-seek { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.browser-seek input { flex: 1; accent-color: var(--brand); cursor: pointer; }
 video { width: 100%; max-height: max(260px, 100dvh - 255px); aspect-ratio: 16/9; border-radius: 12px; background: #070708; }
 strong { overflow-wrap: anywhere; font-size: 18px; letter-spacing: -.02em; }
 dialog {

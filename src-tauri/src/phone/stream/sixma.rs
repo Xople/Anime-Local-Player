@@ -3,13 +3,21 @@ use regex::Regex;
 use reqwest::{header, Client, Url};
 use std::time::Duration;
 
-const SITE: &str = "https://sixma.cloud/";
-const UNAVAILABLE: &str = "Sixma could not load this video. Check the share link and try again.";
-const INVALID: &str = "Paste a Sixma /d/ or /e/ video link.";
+const SIXMA: &str = "https://sixma.cloud/";
+const SERVERHOSS: &str = "https://serverhoss.com/";
+const UNAVAILABLE: &str = "Could not load this video. Check the share link and try again.";
+const INVALID: &str = "Paste a /d/ or /e/ video link.";
+
+fn site(url: &Url) -> Option<&'static str> {
+    match url.host_str()? {
+        "sixma.cloud" | "www.sixma.cloud" => Some(SIXMA),
+        "serverhoss.com" | "www.serverhoss.com" => Some(SERVERHOSS),
+        _ => None,
+    }
+}
 
 pub(super) fn is_share(url: &Url) -> bool {
-    matches!(url.host_str(), Some("sixma.cloud" | "www.sixma.cloud"))
-        && (url.path().starts_with("/d/") || url.path().starts_with("/e/"))
+    site(url).is_some() && (url.path().starts_with("/d/") || url.path().starts_with("/e/"))
 }
 
 fn share(url: &Url) -> Result<Url, &'static str> {
@@ -27,7 +35,9 @@ fn share(url: &Url) -> Result<Url, &'static str> {
     {
         return Err(INVALID);
     }
-    Url::parse(&format!("{SITE}{path}")).map_err(|_| INVALID)
+    Url::parse(site(url).ok_or(INVALID)?)
+        .and_then(|base| base.join(path))
+        .map_err(|_| INVALID)
 }
 
 // Read only the two same-site player documents. No remote JavaScript runs in the app.
@@ -51,16 +61,13 @@ async fn page(client: &Client, url: &Url, parent: Option<&Url>) -> Result<String
     String::from_utf8(bytes).map_err(|_| UNAVAILABLE)
 }
 
-fn extract(html: &str, pattern: &str) -> Result<Url, &'static str> {
+fn extract(base: &Url, html: &str, pattern: &str) -> Result<Url, &'static str> {
     let caps = Regex::new(pattern)
         .unwrap()
         .captures(html)
         .ok_or(UNAVAILABLE)?;
     let raw = caps[1].replace("&amp;", "&").replace(r"\u0026", "&");
-    let url = Url::parse(SITE)
-        .unwrap()
-        .join(&raw)
-        .map_err(|_| UNAVAILABLE)?;
+    let url = base.join(&raw).map_err(|_| UNAVAILABLE)?;
     let url = parse_url(url.as_str()).map_err(|_| UNAVAILABLE)?;
     if url.scheme() != "https" || url.port().is_some() {
         return Err(UNAVAILABLE);
@@ -68,24 +75,32 @@ fn extract(html: &str, pattern: &str) -> Result<Url, &'static str> {
     Ok(url)
 }
 
-fn frame(html: &str) -> Result<Url, &'static str> {
-    let url = extract(html, r#"\b(?:var|let|const)\s+SRC\s*=\s*['"](/[^'"]+)['"]"#)?;
-    if url.host_str() != Some("sixma.cloud") {
+fn frame(base: &Url, html: &str) -> Result<Url, &'static str> {
+    let url = extract(
+        base,
+        html,
+        r#"\b(?:var|let|const)\s+SRC\s*=\s*['"](/[^'"]+)['"]"#,
+    )?;
+    if url.origin() != base.origin() {
         return Err(UNAVAILABLE);
     }
     Ok(url)
 }
 
-fn player(html: &str) -> Result<Url, &'static str> {
-    let url = extract(html, r#"\bplayerPath\s*=\s*['"]([^'"]+)['"]"#)?;
-    if url.host_str() != Some("sixma.cloud") || url.path() != "/stream.php" {
+fn player(base: &Url, html: &str) -> Result<Url, &'static str> {
+    let url = extract(base, html, r#"\bplayerPath\s*=\s*['"]([^'"]+)['"]"#)?;
+    if url.origin() != base.origin() || url.path() != "/stream.php" {
         return Err(UNAVAILABLE);
     }
     Ok(url)
 }
 
-fn media(html: &str) -> Result<Url, &'static str> {
-    let url = extract(html, r#"(?i)<source\b[^>]*?\ssrc\s*=\s*['"]([^'"]+)['"]"#)?;
+fn media(base: &Url, html: &str) -> Result<Url, &'static str> {
+    let url = extract(
+        base,
+        html,
+        r#"(?i)<source\b[^>]*?\ssrc\s*=\s*['"]([^'"]+)['"]"#,
+    )?;
     if !url
         .host_str()
         .is_some_and(|host| host.ends_with(".overfetch.video"))
@@ -103,12 +118,12 @@ pub(super) async fn resolve(url: &Url) -> Result<Source, &'static str> {
         .timeout(Duration::from_secs(8))
         .build()
         .map_err(|_| UNAVAILABLE)?;
-    let embed = frame(&page(&client, &link, None).await?)?;
-    let stream = player(&page(&client, &embed, Some(&link)).await?)?;
-    let mp4 = media(&page(&client, &stream, Some(&embed)).await?)?;
+    let embed = frame(&link, &page(&client, &link, None).await?)?;
+    let stream = player(&link, &page(&client, &embed, Some(&link)).await?)?;
+    let mp4 = media(&link, &page(&client, &stream, Some(&embed)).await?)?;
     let mut source = Source::new(mp4.as_str()).map_err(|_| UNAVAILABLE)?;
     // A cross-origin media request carries the player origin only, never its query.
-    source.player_origin = Some(SITE);
+    source.player_origin = site(&link);
     Ok(source)
 }
 
@@ -124,19 +139,25 @@ mod tests {
             "https://sixma.cloud/d/o6ookmj9k4fw"
         );
         assert_eq!(
-            frame("var SRC = '/ip129jk?id=123';").unwrap().query(),
+            frame(&url, "var SRC = '/ip129jk?id=123';").unwrap().query(),
             Some("id=123")
         );
         assert_eq!(
-            player(r#"const playerPath = "https://sixma.cloud/stream.php?id=1\u0026t=2";"#)
-                .unwrap()
-                .query(),
+            player(
+                &url,
+                r#"const playerPath = "https://sixma.cloud/stream.php?id=1\u0026t=2";"#
+            )
+            .unwrap()
+            .query(),
             Some("id=1&t=2")
         );
         assert_eq!(
-            media(r#"<source src="https://mp4-11.overfetch.video/s/example" type="video/mp4">"#)
-                .unwrap()
-                .path(),
+            media(
+                &url,
+                r#"<source src="https://mp4-11.overfetch.video/s/example" type="video/mp4">"#
+            )
+            .unwrap()
+            .path(),
             "/s/example"
         );
     }
@@ -160,16 +181,41 @@ mod tests {
     }
 
     #[test]
+    fn resolves_both_share_routes_without_crossing_sites() {
+        for route in ["d", "e"] {
+            let input = parse_url(&format!(
+                "https://serverhoss.com/{route}/example12345?ref=extra"
+            ))
+            .unwrap();
+            let link = share(&input).unwrap();
+            assert_eq!(link.as_str(), format!("{SERVERHOSS}{route}/example12345"));
+            let embed = frame(&link, "var SRC = '/frame?id=1'").unwrap();
+            assert_eq!(embed.origin(), link.origin());
+            assert!(player(&link, "playerPath='https://serverhoss.com/stream.php?id=1'").is_ok());
+            assert!(player(&link, "playerPath='https://sixma.cloud/stream.php?id=1'").is_err());
+            assert!(frame(&link, "var SRC = '//sixma.cloud/frame'").is_err());
+        }
+        assert!(!is_share(
+            &parse_url("https://serverhoss.com.example.org/e/123").unwrap()
+        ));
+    }
+
+    #[test]
     fn rejects_untrusted_frames_and_sources() {
-        assert!(frame("var SRC = '//example.org/other'").is_err());
-        assert!(player("playerPath='https://sixma.cloud.example.org/stream.php'").is_err());
+        let url = parse_url(SIXMA).unwrap();
+        assert!(frame(&url, "var SRC = '//example.org/other'").is_err());
+        assert!(player(
+            &url,
+            "playerPath='https://sixma.cloud.example.org/stream.php'"
+        )
+        .is_err());
         for src in [
             "http://127.0.0.1/s/file",
             "https://cdn.overfetch.video.evil.org/s/file",
             "https://user@cdn.overfetch.video/s/file",
             "https://cdn.overfetch.video:9090/s/file",
         ] {
-            assert!(media(&format!("<source src='{src}'>")).is_err());
+            assert!(media(&url, &format!("<source src='{src}'>")).is_err());
         }
     }
 }
